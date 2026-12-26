@@ -1,0 +1,26 @@
+# The Django API, run by gunicorn. Installed as /etc/systemd/system/haizotech.service
+[Unit]
+Description=HaizoTech API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=haizotech
+Group=haizotech
+WorkingDirectory=/srv/haizotech/backend
+ExecStart=/srv/haizotech/backend/.venv/bin/gunicorn config.wsgi --bind unix:/run/haizotech/gunicorn.sock --workers 3 --timeout 60 --no-control-socket
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=always
+RestartSec=3
+RuntimeDirectory=haizotech
+
+# It may only write uploads and resumes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/haizotech
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

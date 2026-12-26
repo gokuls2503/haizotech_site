@@ -89,7 +89,7 @@ python manage.py runserver 8001
 VITE_DEV_API=http://127.0.0.1:8001 npm run dev -- --port 5174
 ```
 
-To use PostgreSQL instead, see **PostgreSQL on the server** below.
+To use PostgreSQL instead, set `DB_ENGINE=postgres` and the `POSTGRES_*` values in `backend/.env`.
 
 `seed` loads the content from the current site. `--demo` adds a sample client, project, tasks,
 leads and a job opening, plus a member account `dev@example.com` / `demo-dev-pass-123` so
@@ -100,52 +100,74 @@ after changing a model (`DB_ENGINE=postgres python manage.py test apps`, the dat
 
 ---
 
-## PostgreSQL on the server
+## Put it on a server
 
-Needs PostgreSQL 14 or newer (tested on 17). Create the database and its own user:
+For a VPS with **Ubuntu 24.04+ or Debian 13+** and about 2 GB of memory (building the website needs most of it).
+The files are in `deploy/`:
 
-```bash
-sudo apt install postgresql
-sudo -u postgres createuser --pwprompt haizotech
-sudo -u postgres createdb --owner haizotech --encoding UTF8 --template template0 haizotech
-```
+| File | What it is |
+|---|---|
+| `setup.sh` | installs everything below; safe to run again |
+| `update.sh` | puts the latest version from GitHub live |
+| `nginx.conf`, `nginx-tls.conf`, `nginx-cloudflare.conf` | web server: https, the React app, uploads, sign-in limit |
+| `haizotech.service` | keeps the API (gunicorn) running, also after a restart |
 
-In `backend/.env` on the server:
+**1. Point the domain at the server** (an A record for `example.com`, and one for `www` if you want it), and open
+ports 22, 80 and 443 in the firewall.
 
-```
-DEBUG=False
-SECRET_KEY=...            # python -c "import secrets; print(secrets.token_urlsafe(50))"
-ALLOWED_HOSTS=your-domain
-DB_ENGINE=postgres
-POSTGRES_DB=haizotech
-POSTGRES_USER=haizotech
-POSTGRES_PASSWORD=...
-POSTGRES_HOST=localhost
-```
-
-Then build the tables with `python manage.py migrate`.
-
-**Bring the local data along** (instead of `seed`, and before anyone uses the new site):
+**2. Install.** Use your own domain and email address (Let's Encrypt asks for one):
 
 ```bash
-# on the development machine, in backend/
-DB_ENGINE=sqlite python manage.py migrate
-DB_ENGINE=sqlite python manage.py dumpdata -e contenttypes -e auth.permission -e admin -e sessions -e token_blacklist -o data.json
-# copy data.json, media/ and private/ to backend/ on the server, then there:
-python manage.py loaddata data.json && rm data.json
+sudo apt update && sudo apt install -y git
+sudo git clone https://github.com/gokuls2503/haizotech_site.git /srv/haizotech
+sudo bash /srv/haizotech/deploy/setup.sh example.com you@example.com
 ```
 
-`data.json` holds personal details and password hashes: send it over SSH (`scp`) and delete both copies afterwards.
-Everyone signs in again after the move.
+This creates the PostgreSQL database, writes `backend/.env` with new secrets, builds the site, gets the https
+certificate (which then renews itself) and starts everything.
 
-**Every day**, from cron: a backup, and a clean-up of expired sign-in tokens.
+**3. Bring your data along**, before anyone uses the new site. On the development machine, in `backend/`:
 
 ```bash
-pg_dump --format=custom --file=haizotech-$(date +%F).dump haizotech      # restore: pg_restore --clean --if-exists -d haizotech FILE
-python manage.py flushexpiredtokens && python manage.py clearsessions
+DB_ENGINE=sqlite .venv/bin/python manage.py migrate
+DB_ENGINE=sqlite .venv/bin/python manage.py dumpdata -e contenttypes -e auth.permission -e admin -e sessions -e token_blacklist -o data.json
+ssh you@server 'mkdir -m 700 move'
+scp -r data.json private you@server:move/        # and media, if that folder exists
 ```
 
-Keep copies off the server, together with `media/` and `private/`.
+On the server:
+
+```bash
+cd /srv/haizotech/backend
+sudo cat ~/move/data.json | sudo -u haizotech .venv/bin/python manage.py loaddata --format=json -
+sudo cp -r ~/move/private/. /var/lib/haizotech/private/        # the same for media
+sudo chown -R haizotech:haizotech /var/lib/haizotech
+```
+
+`data.json` holds personal details and password hashes: delete it on both machines afterwards. To start empty instead:
+`sudo -u haizotech .venv/bin/python manage.py seed --admin-email you@example.com --admin-password "a-strong-one"`.
+
+**4. Settings.** Edit `/srv/haizotech/backend/.env` for email notifications and Google sign-in, then
+`sudo systemctl restart haizotech`.
+
+**If the domain is on Cloudflare**, set SSL/TLS to **Full (strict)**. "Flexible" makes the site redirect in circles.
+
+### Afterwards
+
+```bash
+sudo bash /srv/haizotech/deploy/update.sh        # new version from GitHub
+sudo journalctl -u haizotech -n 100              # what the API logged
+sudo certbot renew --dry-run                     # check that the certificate can renew
+```
+
+Uploads (`media`) and résumés (`private`) are in `/var/lib/haizotech`, outside the code. Back them up with the database,
+off the server. Daily, from root's crontab (`%` must be written `\%` there):
+
+```bash
+runuser -u postgres -- pg_dump --format=custom haizotech > /root/haizotech-$(date +%F).dump     # restore: pg_restore --clean --if-exists -d haizotech FILE
+cd /srv/haizotech/backend && runuser -u haizotech -- .venv/bin/python manage.py flushexpiredtokens
+cd /srv/haizotech/backend && runuser -u haizotech -- .venv/bin/python manage.py clearsessions
+```
 
 **What the database enforces itself**: valid statuses, roles and types; no negative amounts; hours, ratings and project
 dates in range; lower-case, unique emails; a single settings row. The rules are in each model's `Meta` (helpers in

@@ -13,9 +13,10 @@
  *   WIDTHS=375,768 (limit widths), THEMES=dark (limit themes), SHOTS=0 (skip screenshots),
  *   BROWSER=path/to/chrome-or-edge
  */
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
+import { findBrowser } from "./find-browser.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:5173";
 const OUT = path.resolve(import.meta.dirname, "..", ".responsive");
@@ -38,20 +39,6 @@ const ADMIN = [
   "/admin/applications", "/admin/subscriptions", "/admin/subscriptions?tab=subscribers", "/admin/content/pages/home", "/admin/content/pages/about", "/admin/content/services", "/admin/content/client-work",
   "/admin/content/posts", "/admin/team", "/admin/settings", "/admin/profile",
 ];
-
-function findBrowser() {
-  const candidates = [
-    process.env.BROWSER,
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
-  ];
-  const found = candidates.find((p) => p && existsSync(p));
-  if (!found) throw new Error("No Chrome/Edge found. Set BROWSER=/path/to/browser");
-  return found;
-}
 
 /**
  * Runs in the page. Flags

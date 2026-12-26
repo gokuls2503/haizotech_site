@@ -164,6 +164,17 @@ Client websites on the Our work page are shown live when they allow it, which is
 again: `cd /srv/haizotech/backend && sudo -u haizotech .venv/bin/python manage.py check_previews`. A client site that you
 host can allow it with the header `Content-Security-Policy: frame-ancestors 'self' https://example.com` (your own domain).
 
+Projects whose website refuses need a screenshot. To take the missing ones, run this in `frontend/` on your own computer
+(zsh, needs Chrome). It asks for the password without showing it, and saves the pictures to `frontend/.client-work/`:
+
+```bash
+(read -r "ADMIN_USER?Admin email: "; read -rs "ADMIN_PASS?Password: "; echo; export ADMIN_USER ADMIN_PASS
+ SITE=https://example.com npm run capture:clients)
+```
+
+Look at the pictures, then run it again with `UPLOAD=1` before `npm` to take them afresh and put them on the site.
+`FORCE=1` also replaces existing images. Websites that show an error are skipped, with the reason.
+
 Uploads (`media`) and résumés (`private`) are in `/var/lib/haizotech`, outside the code. Back them up with the database,
 off the server. Daily, from root's crontab (`%` must be written `\%` there):
 

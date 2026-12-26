@@ -13,6 +13,7 @@ frontend/dist/
 frontend/dist-new/
 frontend/dist-old/
 frontend/.responsive/
+frontend/.client-work/
 .DS_Store
 .claude/settings.local.json
 .env.*

@@ -40,7 +40,7 @@ The content is edited from the admin (see **Website content** below).
   30 days). Blog email subscribers are a tab on the same page.
 - **Website content**
   - **Pages** — the text, pictures, buttons, menu and footer of every page. Sections can be hidden and most
-    can be reordered; Services, Products, About, Careers and Blog can be switched off as whole pages.
+    can be reordered; Services, Our work, About, Careers and Blog can be switched off as whole pages.
   - Services, Products, Client work, Industries, Blog (Markdown with preview), Careers, Testimonials — add,
     edit, delete, or hide with the Live/Hidden switch.
   - **Site settings** — company details, addresses, social links, headline numbers, announcement bar.

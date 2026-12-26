@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import PublicLayout from "./public/PublicLayout";
 import Home from "./public/pages/Home";
 import Services from "./public/pages/Services";
@@ -25,6 +25,12 @@ function Loader() {
   );
 }
 
+function OldProducts() {
+  const { slug } = useParams();
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: slug ? `/our-work/${slug}` : "/our-work", search, hash }} replace />;
+}
+
 export default function App() {
   return (
     <Routes>
@@ -40,8 +46,10 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="services" element={<Services />} />
         <Route path="services/:slug" element={<ServiceDetail />} />
-        <Route path="products" element={<Products />} />
-        <Route path="products/:slug" element={<ProductDetail />} />
+        <Route path="our-work" element={<Products />} />
+        <Route path="our-work/:slug" element={<ProductDetail />} />
+        {/* this page used to be /products; keeps old links working */}
+        <Route path="products/:slug?" element={<OldProducts />} />
         {/* merged into the services page; keeps old links working */}
         <Route path="solutions" element={<Navigate to="/services#solutions" replace />} />
         <Route path="about" element={<About />} />

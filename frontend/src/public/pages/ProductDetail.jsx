@@ -52,7 +52,7 @@ export default function ProductDetail() {
         <Reveal className="container-x mt-20"><BuiltWith title={c.tech} p={p} /></Reveal>
       )}
       <div className="container-x mt-12">
-        <Link to="/products#our-products" className="group inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" /> {c.back}</Link>
+        <Link to="/our-work#our-products" className="group inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" /> {c.back}</Link>
       </div>
       {banner && <CTASection />}
     </>

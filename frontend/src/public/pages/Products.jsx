@@ -64,7 +64,7 @@ export default function Products() {
                 <CheckList animated items={p.bullets} className="mt-6" />
                 <TechChips animated items={p.tech} className="mt-6" />
                 <motion.div variants={staggerItem} className="mt-8 flex flex-wrap gap-3">
-                  {c.button && <Link to={`/products/${p.slug}`} className="group btn-primary">{c.button} <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" /></Link>}
+                  {c.button && <Link to={`/our-work/${p.slug}`} className="group btn-primary">{c.button} <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" /></Link>}
                   {c.second && <ContentLink to="/contact?service=not_sure" className="btn-ghost">{c.second}</ContentLink>}
                 </motion.div>
               </Stagger>

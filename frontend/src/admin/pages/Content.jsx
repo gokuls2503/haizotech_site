@@ -96,7 +96,7 @@ export function Products() {
         { key: "tagline", label: "Tagline", className: "max-w-xs truncate" },
         { key: "status_label", label: "Status" },
         published("products"),
-        { key: "view", label: "", render: viewLink("/products") },
+        { key: "view", label: "", render: viewLink("/our-work") },
       ]}
     />
   );
@@ -188,7 +188,7 @@ const RATINGS = [5, 4, 3, 2, 1].map((n) => [n, `${"★".repeat(n)}${"☆".repeat
 export function CaseStudies() {
   return (
     <ResourcePage
-      title="Client work" subtitle={`Handed-over projects and client reviews: the "What we've done so far" section on /products`}
+      title="Client work" subtitle={`Handed-over projects and client reviews: the "What we've done so far" section on the Our work page`}
       endpoint="case-studies" ordering="order" rowTitle={(r) => r.title}
       defaults={{ is_published: true, accent: "#1E82E8", outcomes: [], tech: [], order: 0, rating: 5 }}
       filters={[publishFilter]}

@@ -13,7 +13,7 @@ laptop (1024px) and desktop (1440px), in both dark and light themes. After each 
    cd frontend
    ADMIN_USER=admin@haizotech.local ADMIN_PASS=... npm run check:responsive
    ```
-   Narrow it while iterating: `PAGES=/products WIDTHS=375,768 THEMES=dark npm run check:responsive`.
+   Narrow it while iterating: `PAGES=/our-work WIDTHS=375,768 THEMES=dark npm run check:responsive`.
    New pages must be added to the `PUBLIC` / `ADMIN` lists in `frontend/scripts/responsive-check.mjs`.
 2. It must print "All pages fit every viewport". Then look at the phone screenshots in
    `frontend/.responsive/` for cramped or awkward layouts the checker can't detect.

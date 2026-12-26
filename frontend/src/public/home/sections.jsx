@@ -147,7 +147,7 @@ export function ProductShowcase() {
           <motion.div key={p.id} className="min-w-0" initial={reduce ? false : "hidden"} whileInView="show" viewport={{ once: true, margin: "-80px" }}
             variants={{ hidden: { opacity: 0, y: 80, scale: 0.92, rotate: i % 2 ? 3 : -3 }, show: { opacity: 1, y: 0, scale: 1, rotate: 0, transition: { type: "spring", stiffness: 75, damping: 16, delay: (i % 2) * 0.15, delayChildren: 0.25 + (i % 2) * 0.15, staggerChildren: 0.1 } } }}>
             <Tilt max={4}>
-              <Link to={`/products/${p.slug}`} className="group block">
+              <Link to={`/our-work/${p.slug}`} className="group block">
                 <div className="relative overflow-hidden rounded-3xl border border-line bg-panel p-8" style={{ boxShadow: `0 30px 80px -40px ${p.accent}` }}>
                   <div className="absolute -right-24 -top-24 h-64 w-64 rounded-full blur-[80px] glow-breathe" style={{ background: p.accent }} />
                   <div className="relative flex items-center justify-between">

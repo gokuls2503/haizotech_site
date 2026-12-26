@@ -9,7 +9,7 @@
  *   npm run check:responsive
  *   ADMIN_USER=admin@haizotech.local ADMIN_PASS=... npm run check:responsive   # include admin pages
  *
- * Options (env): BASE_URL (default http://localhost:5173), PAGES=/,/products (limit pages),
+ * Options (env): BASE_URL (default http://localhost:5173), PAGES=/,/our-work (limit pages),
  *   WIDTHS=375,768 (limit widths), THEMES=dark (limit themes), SHOTS=0 (skip screenshots),
  *   BROWSER=path/to/chrome-or-edge
  */
@@ -30,7 +30,7 @@ const VIEWPORTS = [
 const THEMES = (process.env.THEMES || "dark,light").split(",");
 
 const PUBLIC = [
-  "/", "/products", "/products/flokwave", "/products/ejectsite", "/services", "/services/ai-systems-integrations", "/services/custom-software-development",
+  "/", "/our-work", "/our-work/flokwave", "/our-work/ejectsite", "/services", "/services/ai-systems-integrations", "/services/custom-software-development",
   "/about", "/careers", "/blog", "/contact", "/privacy", "/terms", "/no-such-page",
 ];
 const ADMIN = [

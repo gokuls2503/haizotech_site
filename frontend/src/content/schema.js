@@ -54,7 +54,7 @@ export const PAGES = [
           image("logo", "Logo", "/logo.svg"),
           text("name", "Name next to the logo", "Haizo"), text("name_accent", "Name, coloured part", "Tech"),
           items("menu", "Menu", [text("label", "Text", ""), link("to", "Link", "")], [
-            { label: "Products", to: "/products" }, { label: "Services & Solutions", to: "/services" }, { label: "Blog", to: "/blog" },
+            { label: "Our work", to: "/our-work" }, { label: "Services & Solutions", to: "/services" }, { label: "Blog", to: "/blog" },
             { label: "Careers", to: "/careers" }, { label: "About", to: "/about" },
           ]),
           text("cta_label", "Button text", "Start a project"), link("cta_to", "Button link", "/contact"),
@@ -76,7 +76,7 @@ export const PAGES = [
               { label: "Network & IT", to: "/services/network-services-it-solutions" },
               { label: "Solutions", to: "/services#solutions" },
             ] },
-            { title: "Products", links: [{ label: "FlokWave", to: "/products/flokwave" }, { label: "EjectSite", to: "/products/ejectsite" }, { label: "Client work", to: "/products#client-work" }] },
+            { title: "Our work", links: [{ label: "Client work", to: "/our-work#client-work" }, { label: "FlokWave", to: "/our-work/flokwave" }, { label: "EjectSite", to: "/our-work/ejectsite" }] },
           ]),
           text("address_label", "Working address label", "Working address"), text("registered_label", "Registered address label", "Registered address"),
           text("copyright", "Copyright line", "{company}. All rights reserved.", { span: 2, help: "The © and the year are added for you" }),
@@ -92,7 +92,7 @@ export const PAGES = [
           body("We'll tell you honestly whether custom software is the right answer — and if it isn't, who to talk to instead."),
           text("button", "Main button", "Start a project"), link("button_to", "Main button link", "/contact"),
           text("second", "Second button", "About the studio"), link("second_to", "Second button link", "/about"),
-          text("alt", "Second button, on the page it links to", "See our products"), link("alt_to", "Its link there", "/products"),
+          text("alt", "Second button, on the page it links to", "See our work"), link("alt_to", "Its link there", "/our-work"),
           lines("points", "Points under the buttons", ["A person replies within 24 hours", "100% IP ownership on delivery", "Fixed price per phase"]),
         ],
       },
@@ -203,11 +203,11 @@ export const PAGES = [
     ],
   },
   {
-    key: "products", label: "Products", path: "/products", canHide: true,
+    key: "products", label: "Our work", path: "/our-work", canHide: true,
     sections: [
       {
         key: "header", title: "Page header", fixed: true,
-        fields: [...heading("Work & products", "Delivered for clients,", "engineered with precision.", "Projects we've built and handed over, followed by the products we build and license ourselves."),
+        fields: [...heading("Our work", "Delivered for clients,", "engineered with precision.", "Projects we've built and handed over, followed by the products we build and license ourselves."),
           text("jump", "Link to your products", "Skip to our own products", { span: 2 })],
       },
       {

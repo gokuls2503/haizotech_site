@@ -3,13 +3,14 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Moon, Sun } from "lucide-react";
 import { cn } from "./utils";
 
-const KEY = "hz_theme";
-const ThemeContext = createContext({ theme: "dark", toggle: () => {} });
+// Only written when the visitor uses the switch. The older "hz_theme" was saved on every visit, so it is ignored.
+const KEY = "hz_theme_choice";
+const ThemeContext = createContext({ theme: "light", toggle: () => {} });
 
 function initialTheme() {
   // index.html sets the class before React loads (no flash); read it back here.
-  if (typeof document !== "undefined" && document.documentElement.classList.contains("light")) return "light";
-  return "dark";
+  if (typeof document !== "undefined" && document.documentElement.classList.contains("dark")) return "dark";
+  return "light";
 }
 
 export function ThemeProvider({ children }) {
@@ -20,15 +21,16 @@ export function ThemeProvider({ children }) {
     root.classList.toggle("light", theme === "light");
     root.classList.toggle("dark", theme === "dark");
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#f6f8fc" : "#05070f");
-    try { localStorage.setItem(KEY, theme); } catch { /* private mode */ }
   }, [theme]);
 
   const toggle = useCallback(() => {
     const root = document.documentElement;
     root.classList.add("theme-anim");
-    setTheme((t) => (t === "light" ? "dark" : "light"));
+    const next = theme === "light" ? "dark" : "light";
+    setTheme(next);
+    try { localStorage.setItem(KEY, next); } catch { /* private mode */ }
     window.setTimeout(() => root.classList.remove("theme-anim"), 350);
-  }, []);
+  }, [theme]);
   return <ThemeContext.Provider value={{ theme, setTheme, toggle }}>{children}</ThemeContext.Provider>;
 }
 

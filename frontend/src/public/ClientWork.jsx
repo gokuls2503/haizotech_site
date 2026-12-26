@@ -5,6 +5,7 @@ import { Title, useSection } from "../lib/content";
 import { useCaseStudies } from "../lib/usePublic";
 import { useHashScroll } from "../lib/useHashScroll";
 import { cn } from "../lib/utils";
+import LivePreview from "./LivePreview";
 import { CheckList, SectionHeading, Skeleton, TechChips } from "./components";
 
 const EASE = [0.22, 1, 0.36, 1];
@@ -30,27 +31,38 @@ function Stars({ value, className }) {
 function CaseCard({ c, featured, delay = 0 }) {
   const { badge } = useSection("products", "work");
   const reduce = useReducedMotion();
+  const live = c.preview === "live" && c.preview_status === "ok" && c.website_url;
   return (
     <motion.article initial={reduce ? false : "hidden"} whileInView="show" viewport={inView} variants={{ hidden: { opacity: 0, y: 30 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, delay, ease: EASE } } }}
       className={cn("card group relative flex h-full flex-col overflow-hidden transition-[border-color,box-shadow] duration-300 hover:border-line-strong hover:shadow-2xl", featured && "lg:flex-row")}>
       {/* visual */}
       <div className={cn("force-dark relative aspect-[16/10] w-full shrink-0 overflow-hidden", featured && "lg:aspect-auto lg:min-h-[420px] lg:w-1/2")} style={{ background: `linear-gradient(135deg, ${c.accent}, #0a0f1e)` }}>
         <motion.div className="absolute inset-0" variants={{ hidden: { clipPath: "inset(0% 100% 0% 0%)" }, show: { clipPath: "inset(0% 0% 0% 0%)", transition: { duration: 0.95, delay: delay + 0.15, ease: EASE } } }}>
-        <div className="photo-drift absolute inset-0">
-        {c.image ? (
-          <img src={c.image} alt={`${c.title} for ${c.client_name}`} loading="lazy"
-            className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]" />
+        {live ? (
+          <div className="absolute inset-0 flex flex-col">
+            <div className="flex h-9 shrink-0 items-center gap-1.5 bg-ink-2 px-3.5">
+              {["#ff5f57", "#febc2e", "#28c840"].map((dot) => <span key={dot} aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: dot }} />)}
+              <span className="ml-2 min-w-0 flex-1 truncate rounded-md bg-white/10 px-3 py-0.5 text-center text-xs text-slate-300">{hostname(c.website_url)}</span>
+            </div>
+            <div className="relative flex-1"><LivePreview url={c.website_url} title={`${c.client_name}'s website`} /></div>
+          </div>
         ) : (
-          <div className="grid h-full w-full place-items-center p-6 text-center font-display text-2xl font-bold sm:text-3xl"
-            style={{ background: `linear-gradient(135deg, ${c.accent}, #0a0f1e)`, color: "#fff" }}>
-            {c.client_name}
+          <div className="photo-drift absolute inset-0">
+          {c.image ? (
+            <img src={c.image} alt={`${c.title} for ${c.client_name}`} loading="lazy"
+              className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]" />
+          ) : (
+            <div className="grid h-full w-full place-items-center p-6 text-center font-display text-2xl font-bold sm:text-3xl"
+              style={{ background: `linear-gradient(135deg, ${c.accent}, #0a0f1e)`, color: "#fff" }}>
+              {c.client_name}
+            </div>
+          )}
           </div>
         )}
-        </div>
         </motion.div>
-        <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-transparent to-transparent" />
-        <div className="absolute left-4 top-4 flex flex-wrap gap-2">
-          {c.industry && <span className="rounded-full bg-ink/70 px-3 py-1 text-xs font-medium text-white backdrop-blur">{c.industry}</span>}
+        {!live && <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-transparent to-transparent" />}
+        <div className={cn("absolute flex", live ? "bottom-4 right-4 max-w-[42%]" : "left-4 top-4")}>
+          {c.industry && <span className="truncate rounded-full bg-ink/70 px-3 py-1 text-xs font-medium text-white backdrop-blur">{c.industry}</span>}
         </div>
         {(badge || c.delivered) && (
           <motion.span variants={{ hidden: { opacity: 0, scale: 2.2, rotate: -14 }, show: { opacity: 1, scale: 1, rotate: 0, transition: { type: "spring", stiffness: 260, damping: 16, delay: delay + 0.9 } } }}

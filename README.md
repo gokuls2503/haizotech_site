@@ -160,6 +160,10 @@ sudo journalctl -u haizotech -n 100              # what the API logged
 sudo certbot renew --dry-run                     # check that the certificate can renew
 ```
 
+Client websites on the Our work page are shown live when they allow it, which is checked on every save. To check them all
+again: `cd /srv/haizotech/backend && sudo -u haizotech .venv/bin/python manage.py check_previews`. A client site that you
+host can allow it with the header `Content-Security-Policy: frame-ancestors 'self' https://example.com` (your own domain).
+
 Uploads (`media`) and résumés (`private`) are in `/var/lib/haizotech`, outside the code. Back them up with the database,
 off the server. Daily, from root's crontab (`%` must be written `\%` there):
 

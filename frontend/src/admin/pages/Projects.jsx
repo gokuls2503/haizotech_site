@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { CalendarDays, FolderPlus, LayoutGrid, List, Plus, Search } from "lucide-react";
@@ -11,7 +11,17 @@ import { PROJECT_FIELDS, PROJECT_STATUS } from "../projectFields";
 import { useDebounced } from "../ResourcePage";
 import { Avatar, Button, Drawer, Empty, PageTitle, PriorityBadge, Progress, Ring, RowsLoading, Segmented, StatusBadge, useToast } from "../ui";
 
+const DEFAULT_COLOR = "#1E82E8";
+/** What the API accepts for a field left empty: it refuses null for text. */
+const emptyValue = (f) => ({ users: [], color: DEFAULT_COLOR, text: "", textarea: "", url: "" })[f.type || "text"] ?? null;
+
+/** A half-filled project, brought back from adding a client. The page then starts with its form open. */
+export const useProjectDraft = () => useLocation().state?.draft;
+
 export function ProjectForm({ open, onClose, project }) {
+  const draft = useProjectDraft();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
   const [values, setValues] = useState({});
@@ -19,23 +29,28 @@ export function ProjectForm({ open, onClose, project }) {
   const [lastOpen, setLastOpen] = useState(false);
   if (open !== lastOpen) {
     setLastOpen(open);
-    if (open) { setValues(project ? { ...project } : { status: "planning", priority: 2, color: "#1E82E8", members: [] }); setErrors({}); }
+    if (open) { setValues(draft || project ? { ...(draft || project) } : { status: "planning", priority: 2, color: DEFAULT_COLOR, members: [] }); setErrors({}); }
   }
+  const close = () => {
+    onClose();
+    if (draft) navigate(pathname, { replace: true, state: null });
+  };
+  const addClient = () => navigate("/admin/clients?new=1", { state: { draft: values, from: pathname } });
+  const fields = PROJECT_FIELDS.map((f) => (f.name === "client" ? { ...f, onAdd: addClient } : f));
   const save = useMutation({
     mutationFn: (body) => project ? adminApi(`/projects/${project.id}/`, { method: "PATCH", body }) : adminApi("/projects/", { method: "POST", body }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin"] }); toast(project ? "Project updated" : "Project created"); onClose(); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin"] }); toast(project ? "Project updated" : "Project created"); close(); },
     onError: (e) => { setErrors(e.data || {}); toast(e.message, "error"); },
   });
   const submit = (e) => {
     e.preventDefault();
-    const body = Object.fromEntries(PROJECT_FIELDS.map((f) => [f.name, values[f.name] ?? (f.type === "users" ? [] : null)]));
-    if (body.budget === "") body.budget = null;
+    const body = Object.fromEntries(PROJECT_FIELDS.map((f) => [f.name, values[f.name] || emptyValue(f)]));
     save.mutate(body);
   };
   return (
-    <Drawer open={open} onClose={onClose} title={project ? `Edit ${project.name}` : "New project"} width="max-w-2xl"
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="project-form" loading={save.isPending}>Save project</Button></>}>
-      <form id="project-form" onSubmit={submit}><FormFields fields={PROJECT_FIELDS} values={values} setValues={setValues} errors={errors} /></form>
+    <Drawer open={open} onClose={close} title={project ? `Edit ${project.name}` : "New project"} width="max-w-2xl"
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" form="project-form" loading={save.isPending}>Save project</Button></>}>
+      <form id="project-form" onSubmit={submit}><FormFields fields={fields} values={values} setValues={setValues} errors={errors} /></form>
     </Drawer>
   );
 }
@@ -45,7 +60,7 @@ export default function Projects() {
   const [view, setView] = useState("grid");
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(!!useProjectDraft());
   const q = useDebounced(search);
   const [query, setQuery] = useSearchParams();
   useEffect(() => { if (query.has("new")) { if (user.is_manager) setCreating(true); setQuery({}, { replace: true }); } }, [query, setQuery, user.is_manager]);

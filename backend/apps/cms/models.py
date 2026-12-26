@@ -164,8 +164,15 @@ class Testimonial(Ordered, TimeStamped):
         return f"{self.name} ({self.company})"
 
 
+class CardPreview(models.TextChoices):
+    LIVE = "live", "Live website"
+    IMAGE = "image", "Screenshot"
+
+
 class CaseStudy(Ordered, TimeStamped):
-    """A delivered (handed-over) client project shown on the Products page, with the client's review."""
+    """A delivered (handed-over) client project shown on the Our work page, with the client's review."""
+
+    Preview = CardPreview
 
     title = models.CharField(max_length=140, help_text="Project name, e.g. 'Fleet dispatch platform'")
     client_name = models.CharField(max_length=120)
@@ -175,6 +182,8 @@ class CaseStudy(Ordered, TimeStamped):
     tech = models.JSONField(default=list, blank=True)
     image = models.CharField(max_length=500, blank=True, help_text="Screenshot URL or /path")
     website_url = models.URLField(blank=True, help_text="The customer's live website or app")
+    preview = models.CharField(max_length=8, choices=CardPreview.choices, default=CardPreview.LIVE, help_text="What the card shows")
+    preview_status = models.CharField(max_length=12, blank=True, editable=False, help_text="Set on save: ok, blocked or unreachable")
     delivered = models.CharField(max_length=40, blank=True, help_text="e.g. 'Mar 2026'")
     accent = models.CharField(max_length=9, default="#1E82E8")
     # client review
@@ -186,7 +195,10 @@ class CaseStudy(Ordered, TimeStamped):
     class Meta(Ordered.Meta):
         verbose_name = "client project"
         verbose_name_plural = "client projects"
-        constraints = [models.CheckConstraint(condition=models.Q(rating__range=(1, 5)), name="casestudy_rating_range")]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(rating__range=(1, 5)), name="casestudy_rating_range"),
+            one_of("casestudy", "preview", CardPreview),
+        ]
 
     def __str__(self):
         return f"{self.title} ({self.client_name})"

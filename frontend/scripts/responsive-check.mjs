@@ -106,7 +106,7 @@ const errors = new Set();
 try {
   for (const theme of THEMES) {
     const page = await browser.newPage();
-    await page.evaluateOnNewDocument((t) => localStorage.setItem("hz_theme", t), theme);
+    await page.evaluateOnNewDocument((t) => localStorage.setItem("hz_theme_choice", t), theme);
     page.on("pageerror", (e) => errors.add(e.message));
     page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.add(m.text()));
 

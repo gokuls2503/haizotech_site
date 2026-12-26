@@ -188,7 +188,7 @@ function MarkdownInput({ value, onChange, rows = 12 }) {
   );
 }
 
-function UserSelect({ value, onChange, multiple }) {
+function UserSelect({ value, onChange, multiple, required }) {
   const { data = [] } = useUserOptions();
   if (multiple) {
     const set = new Set(value || []);
@@ -204,20 +204,23 @@ function UserSelect({ value, onChange, multiple }) {
     );
   }
   return (
-    <select className="input" value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
-      <option value="">— Unassigned —</option>
+    <select className="input" required={required} value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+      <option value="">{required ? "Choose a person" : "— Unassigned —"}</option>
       {data.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
     </select>
   );
 }
 
-function ClientSelect({ value, onChange }) {
+function ClientSelect({ value, onChange, required, onAdd }) {
   const { data = [] } = useClientOptions();
   return (
-    <select className="input" value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
-      <option value="">— None —</option>
-      {data.map((c) => <option key={c.id} value={c.id}>{c.company ? `${c.company} (${c.name})` : c.name}</option>)}
-    </select>
+    <div className="flex gap-2">
+      <select className="input min-w-0 flex-1" required={required} value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+        <option value="">{required ? "Choose a client" : "— None —"}</option>
+        {data.map((c) => <option key={c.id} value={c.id}>{c.company ? `${c.company} (${c.name})` : c.name}</option>)}
+      </select>
+      {onAdd && <button type="button" onClick={onAdd} className="btn-ghost shrink-0 px-3 py-2 text-sm"><Plus className="h-4 w-4" /> Add client</button>}
+    </div>
   );
 }
 
@@ -233,7 +236,7 @@ export function Field({ field, value, onChange, error }) {
       break;
     case "select":
       control = (
-        <select className="input" value={value ?? ""} onChange={(e) => onChange(field.numeric ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value)}>
+        <select className="input" required={field.required} value={value ?? ""} onChange={(e) => onChange(field.numeric ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value)}>
           {field.allowEmpty && <option value="">—</option>}
           {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
@@ -276,13 +279,13 @@ export function Field({ field, value, onChange, error }) {
       control = <IconInput value={value} onChange={onChange} />;
       break;
     case "user":
-      control = <UserSelect value={value} onChange={onChange} />;
+      control = <UserSelect value={value} onChange={onChange} required={field.required} />;
       break;
     case "users":
       control = <UserSelect value={value} onChange={onChange} multiple />;
       break;
     case "client":
-      control = <ClientSelect value={value} onChange={onChange} />;
+      control = <ClientSelect value={value} onChange={onChange} required={field.required} onAdd={field.onAdd} />;
       break;
     case "number":
       control = <input type="number" step={field.step || "any"} className="input" value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)} placeholder={placeholder} />;

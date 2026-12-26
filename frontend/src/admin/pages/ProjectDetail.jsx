@@ -10,7 +10,7 @@ import { useAuth } from "../../lib/auth";
 import { cn, daysUntil, formatDate, money, timeAgo } from "../../lib/utils";
 import { PROJECT_STATUS, TASK_STATUS } from "../projectFields";
 import TaskDrawer from "../TaskDrawer";
-import { ProjectForm } from "./Projects";
+import { ProjectForm, useProjectDraft } from "./Projects";
 import { Avatar, Badge, Button, Confirm, Empty, PriorityBadge, Progress, Ring, Spinner, StatusBadge, Tabs, useToast } from "../ui";
 
 const COL_COLORS = { todo: "#64748B", in_progress: "#1E82E8", review: "#F59E0B", done: "#10B981" };
@@ -278,7 +278,7 @@ export default function ProjectDetail() {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState("board");
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(!!useProjectDraft());
   const [newTask, setNewTask] = useState(false);
 
   const { data: project, isLoading, isError } = useQuery({ queryKey: ["admin", "projects", Number(id)], queryFn: () => adminApi(`/projects/${id}/`) });

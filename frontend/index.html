@@ -4,15 +4,14 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#05070f" />
+    <meta name="theme-color" content="#f6f8fc" />
     <script>
-      // Apply the saved (or OS-preferred) theme before first paint to avoid a flash.
+      // Light unless the visitor picked dark with the switch. Set before first paint to avoid a flash.
       (function () {
         try {
-          var t = localStorage.getItem("hz_theme");
-          if (!t) t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-          document.documentElement.classList.add(t);
-        } catch (e) { document.documentElement.classList.add("dark"); }
+          var t = localStorage.getItem("hz_theme_choice");
+          document.documentElement.classList.add(t === "dark" ? "dark" : "light");
+        } catch (e) { document.documentElement.classList.add("light"); }
       })();
     </script>
     <title>HaizoTech — Custom software & AI systems, plainly delivered</title>

@@ -3,6 +3,7 @@ import json
 from rest_framework import serializers
 
 from .models import BlogPost, CaseStudy, Industry, JobOpening, PageContent, Product, Service, SiteSettings, Testimonial
+from .previews import check as check_preview
 
 
 class SiteSettingsSerializer(serializers.ModelSerializer):
@@ -58,6 +59,14 @@ class CaseStudySerializer(serializers.ModelSerializer):
     class Meta:
         model = CaseStudy
         fields = "__all__"
+        read_only_fields = ["preview_status"]
+
+    def validate(self, attrs):
+        if "website_url" in attrs or "preview" in attrs:
+            url = attrs.get("website_url", getattr(self.instance, "website_url", ""))
+            shows = attrs.get("preview", getattr(self.instance, "preview", CaseStudy.Preview.LIVE))
+            attrs["preview_status"] = check_preview(url) if url and shows == CaseStudy.Preview.LIVE else ""
+        return attrs
 
 
 class BlogPostSerializer(serializers.ModelSerializer):

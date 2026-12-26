@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Download, ExternalLink, Loader2 } from "lucide-react";
 import { tokens } from "../../lib/api";
 import { formatDate } from "../../lib/utils";
@@ -33,16 +34,20 @@ function ResumeButton({ id, name }) {
 }
 
 export function Clients() {
+  // "Add client" in the project form sends the half-filled project along: go back to it when done
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const backToProject = (client) => navigate(state.from, { replace: true, state: { draft: client ? { ...state.draft, client: client.id } : state.draft } });
   return (
     <ResourcePage
-      title="Clients" subtitle="Companies and people you deliver for" endpoint="clients" rowTitle={(r) => r.company || r.name}
+      title="Clients" subtitle="Companies and people you deliver for" endpoint="clients" onDone={state?.draft ? backToProject : undefined} rowTitle={(r) => r.company || r.name}
       defaults={{ is_active: true }}
       filters={[{ name: "is_active", label: "Status", options: [["true", "Active"], ["false", "Inactive"]] }]}
       fields={[
         { name: "name", label: "Contact name", required: true },
-        { name: "company", label: "Company" },
+        { name: "company", label: "Company", required: true },
         { name: "email", label: "Email", type: "email" },
-        { name: "phone", label: "Phone" },
+        { name: "phone", label: "Phone", required: true },
         { name: "website", label: "Website", type: "url" },
         { name: "industry", label: "Industry" },
         { name: "is_active", label: "Active", type: "bool" },

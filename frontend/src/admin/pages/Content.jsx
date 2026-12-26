@@ -185,12 +185,21 @@ export function Jobs() {
 }
 
 const RATINGS = [5, 4, 3, 2, 1].map((n) => [n, `${"★".repeat(n)}${"☆".repeat(5 - n)}  (${n})`]);
+const PREVIEWS = [["live", "Live website"], ["image", "Screenshot"]];
+/** What visitors really see on the card, and why. */
+function previewState(r) {
+  if (r.preview !== "live" || !r.website_url) return { tone: "gray", label: "Screenshot" };
+  if (r.preview_status === "ok") return { tone: "green", label: "Live website", note: "The live website is shown on the card." };
+  if (r.preview_status === "blocked") return { tone: "amber", label: "Screenshot (site refuses)", note: "This website doesn't allow itself to be shown inside another site, so the card uses the screenshot." };
+  return { tone: "amber", label: "Screenshot (no answer)", note: "The website didn't answer when it was last checked, so the card uses the screenshot. Save again to retry." };
+}
+
 export function CaseStudies() {
   return (
     <ResourcePage
       title="Client work" subtitle={`Handed-over projects and client reviews: the "What we've done so far" section on the Our work page`}
       endpoint="case-studies" ordering="order" rowTitle={(r) => r.title}
-      defaults={{ is_published: true, accent: "#1E82E8", outcomes: [], tech: [], order: 0, rating: 5 }}
+      defaults={{ is_published: true, accent: "#1E82E8", outcomes: [], tech: [], order: 0, rating: 5, preview: "live" }}
       filters={[publishFilter]}
       fields={[
         { name: "title", label: "Project name", required: true, placeholder: "Fleet dispatch platform" },
@@ -199,6 +208,7 @@ export function CaseStudies() {
         { name: "delivered", label: "Handed over", placeholder: "Mar 2026" },
         { name: "summary", label: "What we built", type: "textarea", span: 2, rows: 3, required: true },
         { name: "website_url", label: "Customer website link", type: "url", span: 2, placeholder: "https://client.com", help: "Shown as a 'visit site' button; opens in a new tab" },
+        { name: "preview", label: "Show on the card", type: "select", span: 2, options: PREVIEWS, help: "Live website shows the link above. Some websites refuse this; the screenshot is then used instead" },
         { name: "image", label: "Screenshot or image", type: "image", span: 2 },
         { name: "outcomes", label: "Results", type: "lines", span: 2, placeholder: "e.g. Dispatch time cut from 20 to 4 minutes" },
         { name: "tech", label: "Built with", type: "list", span: 2 },
@@ -217,8 +227,10 @@ export function CaseStudies() {
             Visit <ExternalLink className="h-3 w-3" />
           </a>
         ) },
+        { key: "preview", label: "Card shows", render: (r) => { const s = previewState(r); return <Badge tone={s.tone}>{s.label}</Badge>; } },
         published("case-studies"),
       ]}
+      drawerExtra={(r) => previewState(r).note && <p className="mt-6 border-t border-line pt-4 text-sm text-slate-400">{previewState(r).note}</p>}
     />
   );
 }

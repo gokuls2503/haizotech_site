@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { adminApi } from "../lib/api";
@@ -27,11 +27,13 @@ export function useDebounced(value, ms = 300) {
  * embedded: part of another page, so it has no banner of its own
  * emptyContent: (open) => element shown when there are no records at all
  *
+ * onDone:  (row | null) => called when the form is saved (with the record) or cancelled
+ *
  * ?new=1 in the address opens a blank form.
  */
 export default function ResourcePage({
   title, subtitle, endpoint, fields, filters = [], defaults = {}, canCreate = true, canDelete = true,
-  canEdit = true, rowTitle = (r) => r.title || r.name, ordering, extraActions, drawerExtra, toPayload = (v) => v,
+  canEdit = true, rowTitle = (r) => r.title || r.name, ordering, extraActions, drawerExtra, toPayload = (v) => v, onDone,
   embedded, card, columns = [], fixed, empty, emptyContent,
 }) {
   const qc = useQueryClient();
@@ -46,6 +48,7 @@ export default function ResourcePage({
   const q = useDebounced(search);
 
   const [query, setQuery] = useSearchParams();
+  const { state } = useLocation();
   const wantsNew = query.has("new") && canCreate;
 
   const fixedKey = JSON.stringify(fixed);
@@ -66,23 +69,25 @@ export default function ResourcePage({
   useEffect(() => {
     if (!wantsNew) return;
     open(null);
-    setQuery((p) => { p.delete("new"); return p; }, { replace: true });
+    setQuery((p) => { p.delete("new"); return p; }, { replace: true, state });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsNew]);
   const close = () => setEditing(null);
+  const cancel = () => { close(); onDone?.(null); };
 
   const save = useMutation({
     mutationFn: (body) =>
       editing?.id
         ? adminApi(`/${endpoint}/${editing.id}/`, { method: "PATCH", body })
         : adminApi(`/${endpoint}/`, { method: "POST", body }),
-    onSuccess: () => {
+    onSuccess: (row) => {
       qc.invalidateQueries({ queryKey: ["admin", endpoint] });
       qc.invalidateQueries({ queryKey: ["public"] });
       qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
       if (endpoint === "subscribers") qc.invalidateQueries({ queryKey: ["admin", "subscriptions", "summary"] });
       toast(editing?.id ? "Saved" : "Created");
       close();
+      onDone?.(row);
     },
     onError: (e) => {
       setErrors(e.data && typeof e.data === "object" ? e.data : {});
@@ -225,13 +230,13 @@ export default function ResourcePage({
 
       <Drawer
         open={!!editing}
-        onClose={close}
+        onClose={cancel}
         title={editing?.id ? `Edit · ${rowTitle(editing)}` : `New ${one}`}
         width="max-w-2xl"
         footer={
           <>
             {editing?.id && canDelete && <Button variant="danger" className="mr-auto" onClick={() => setDeleting(editing)}><Trash2 className="h-4 w-4" /> Delete</Button>}
-            <Button variant="ghost" onClick={close}>Cancel</Button>
+            <Button variant="ghost" onClick={cancel}>Cancel</Button>
             <Button type="submit" form={formId} loading={save.isPending}>Save</Button>
           </>
         }

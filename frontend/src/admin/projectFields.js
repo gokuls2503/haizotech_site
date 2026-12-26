@@ -4,10 +4,10 @@ export const PRIORITIES = [[1, "Low"], [2, "Medium"], [3, "High"], [4, "Urgent"]
 
 export const PROJECT_FIELDS = [
   { name: "name", label: "Project name", required: true, span: 2 },
-  { name: "client", label: "Client", type: "client" },
-  { name: "manager", label: "Project manager", type: "user" },
-  { name: "status", label: "Status", type: "select", options: PROJECT_STATUS },
-  { name: "priority", label: "Priority", type: "select", options: PRIORITIES, numeric: true },
+  { name: "client", label: "Client", type: "client", required: true },
+  { name: "manager", label: "Project manager", type: "user", required: true },
+  { name: "status", label: "Status", type: "select", options: PROJECT_STATUS, required: true },
+  { name: "priority", label: "Priority", type: "select", options: PRIORITIES, numeric: true, required: true },
   { name: "start_date", label: "Start date", type: "date" },
   { name: "due_date", label: "Due date", type: "date" },
   { name: "budget", label: "Budget (₹)", type: "number" },

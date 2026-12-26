@@ -1,6 +1,14 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
+from apps.core.constraints import lowercase, one_of
+
+
+class Role(models.TextChoices):
+    ADMIN = "admin", "Admin"
+    MANAGER = "manager", "Manager"
+    MEMBER = "member", "Member"
+
 
 class User(AbstractUser):
     """Staff account for the admin portal.
@@ -11,10 +19,7 @@ class User(AbstractUser):
       member  – projects they belong to and their own tasks
     """
 
-    class Role(models.TextChoices):
-        ADMIN = "admin", "Admin"
-        MANAGER = "manager", "Manager"
-        MEMBER = "member", "Member"
+    Role = Role
 
     email = models.EmailField(unique=True)
     role = models.CharField(max_length=16, choices=Role.choices, default=Role.MEMBER)
@@ -26,6 +31,11 @@ class User(AbstractUser):
 
     class Meta:
         ordering = ["first_name", "username"]
+        constraints = [one_of("user", "role", Role), lowercase("user", "email")]
+
+    def save(self, *args, **kwargs):
+        self.email = self.email.lower()
+        super().save(*args, **kwargs)
 
     @property
     def is_admin_role(self):

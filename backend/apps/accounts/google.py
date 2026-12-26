@@ -77,10 +77,9 @@ def find_user(claims):
         return linked if linked.is_active else None
     if claims.get("email_verified") is not True or not claims.get("email"):
         return None
-    matches = list(User.objects.filter(email__iexact=claims["email"], is_active=True)[:2])
-    if len(matches) != 1 or matches[0].google_sub:
+    user = User.objects.filter(email=claims["email"].lower(), is_active=True).first()
+    if not user or user.google_sub:
         return None
-    user = matches[0]
     user.google_sub = claims["sub"]
     user.save(update_fields=["google_sub"])
     return user

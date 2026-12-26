@@ -6,6 +6,7 @@ from django.core.files.storage import FileSystemStorage
 from django.core.validators import MinValueValidator
 from django.db import models
 
+from apps.core.constraints import at_least, lowercase, one_of
 from apps.core.models import TimeStamped
 
 
@@ -39,23 +40,28 @@ class Client(TimeStamped):
         return self.company or self.name
 
 
+class LeadStatus(models.TextChoices):
+    NEW = "new", "New"
+    CONTACTED = "contacted", "Contacted"
+    QUALIFIED = "qualified", "Qualified"
+    PROPOSAL = "proposal", "Proposal sent"
+    WON = "won", "Won"
+    LOST = "lost", "Lost"
+
+
+class LeadSource(models.TextChoices):
+    WEBSITE = "website", "Website form"
+    REFERRAL = "referral", "Referral"
+    LINKEDIN = "linkedin", "LinkedIn"
+    WHATSAPP = "whatsapp", "WhatsApp"
+    OTHER = "other", "Other"
+
+
 class Lead(TimeStamped):
     """An enquiry from the website contact form (or added by hand)."""
 
-    class Status(models.TextChoices):
-        NEW = "new", "New"
-        CONTACTED = "contacted", "Contacted"
-        QUALIFIED = "qualified", "Qualified"
-        PROPOSAL = "proposal", "Proposal sent"
-        WON = "won", "Won"
-        LOST = "lost", "Lost"
-
-    class Source(models.TextChoices):
-        WEBSITE = "website", "Website form"
-        REFERRAL = "referral", "Referral"
-        LINKEDIN = "linkedin", "LinkedIn"
-        WHATSAPP = "whatsapp", "WhatsApp"
-        OTHER = "other", "Other"
+    Status = LeadStatus
+    Source = LeadSource
 
     SERVICE_CHOICES = [
         ("custom_software", "Custom software"),
@@ -81,7 +87,7 @@ class Lead(TimeStamped):
     message = models.TextField()
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.NEW)
     source = models.CharField(max_length=16, choices=Source.choices, default=Source.WEBSITE)
-    value = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    value = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
     notes = models.TextField(blank=True)
     assigned_to = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="leads"
@@ -91,19 +97,27 @@ class Lead(TimeStamped):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [one_of("lead", "status", LeadStatus), one_of("lead", "source", LeadSource), at_least("lead", "value")]
+        indexes = [
+            models.Index(fields=["-created_at"], name="lead_recent"),
+            models.Index(fields=["status", "-created_at"], name="lead_status_recent"),
+        ]
 
     def __str__(self):
         return f"{self.name} – {self.get_service_display()}"
 
 
+class ApplicationStatus(models.TextChoices):
+    NEW = "new", "New"
+    REVIEWING = "reviewing", "Reviewing"
+    INTERVIEW = "interview", "Interview"
+    OFFER = "offer", "Offer"
+    HIRED = "hired", "Hired"
+    REJECTED = "rejected", "Rejected"
+
+
 class JobApplication(TimeStamped):
-    class Status(models.TextChoices):
-        NEW = "new", "New"
-        REVIEWING = "reviewing", "Reviewing"
-        INTERVIEW = "interview", "Interview"
-        OFFER = "offer", "Offer"
-        HIRED = "hired", "Hired"
-        REJECTED = "rejected", "Rejected"
+    Status = ApplicationStatus
 
     job = models.ForeignKey(
         "cms.JobOpening", null=True, blank=True, on_delete=models.SET_NULL, related_name="applications"
@@ -119,6 +133,8 @@ class JobApplication(TimeStamped):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [one_of("application", "status", ApplicationStatus)]
+        indexes = [models.Index(fields=["status", "-created_at"], name="application_status_recent")]
 
     def __str__(self):
         return f"{self.name} → {self.job or 'General'}"
@@ -130,41 +146,55 @@ class Subscriber(TimeStamped):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [lowercase("subscriber", "email")]
+
+    def save(self, *args, **kwargs):
+        self.email = self.email.lower()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.email
 
 
+class SubscriptionCategory(models.TextChoices):
+    AI = "ai", "AI tools"
+    DOMAIN = "domain", "Domains"
+    HOSTING = "hosting", "Hosting & cloud"
+    SOFTWARE = "software", "Software"
+    OTHER = "other", "Other"
+
+
+class SubscriptionStatus(models.TextChoices):
+    ACTIVE = "active", "Active"
+    TRIAL = "trial", "Trial"
+    PAUSED = "paused", "Paused"
+    CANCELLED = "cancelled", "Cancelled"
+
+
+class BillingCycle(models.TextChoices):
+    MONTHLY = "monthly", "Every month"
+    QUARTERLY = "quarterly", "Every 3 months"
+    HALF_YEARLY = "half_yearly", "Every 6 months"
+    YEARLY = "yearly", "Every year"
+    TWO_YEARLY = "two_yearly", "Every 2 years"
+    THREE_YEARLY = "three_yearly", "Every 3 years"
+    ONCE = "once", "One-time payment"
+
+
+class Currency(models.TextChoices):
+    INR = "INR", "₹ INR"
+    USD = "USD", "$ USD"
+    EUR = "EUR", "€ EUR"
+    GBP = "GBP", "£ GBP"
+
+
 class Subscription(TimeStamped):
     """Something the company pays for on a schedule: AI tools, domains, hosting, software."""
 
-    class Category(models.TextChoices):
-        AI = "ai", "AI tools"
-        DOMAIN = "domain", "Domains"
-        HOSTING = "hosting", "Hosting & cloud"
-        SOFTWARE = "software", "Software"
-        OTHER = "other", "Other"
-
-    class Status(models.TextChoices):
-        ACTIVE = "active", "Active"
-        TRIAL = "trial", "Trial"
-        PAUSED = "paused", "Paused"
-        CANCELLED = "cancelled", "Cancelled"
-
-    class Cycle(models.TextChoices):
-        MONTHLY = "monthly", "Every month"
-        QUARTERLY = "quarterly", "Every 3 months"
-        HALF_YEARLY = "half_yearly", "Every 6 months"
-        YEARLY = "yearly", "Every year"
-        TWO_YEARLY = "two_yearly", "Every 2 years"
-        THREE_YEARLY = "three_yearly", "Every 3 years"
-        ONCE = "once", "One-time payment"
-
-    class Currency(models.TextChoices):
-        INR = "INR", "₹ INR"
-        USD = "USD", "$ USD"
-        EUR = "EUR", "€ EUR"
-        GBP = "GBP", "£ GBP"
+    Category = SubscriptionCategory
+    Status = SubscriptionStatus
+    Cycle = BillingCycle
+    Currency = Currency
 
     CYCLE_MONTHS = {
         Cycle.MONTHLY: 1, Cycle.QUARTERLY: 3, Cycle.HALF_YEARLY: 6,
@@ -190,6 +220,11 @@ class Subscription(TimeStamped):
 
     class Meta:
         ordering = [models.F("next_renewal").asc(nulls_last=True), "name"]
+        constraints = [
+            one_of("subscription", "category", SubscriptionCategory), one_of("subscription", "status", SubscriptionStatus),
+            one_of("subscription", "cycle", BillingCycle), one_of("subscription", "currency", Currency),
+            at_least("subscription", "cost"),
+        ]
 
     def __str__(self):
         return self.name

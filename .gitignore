@@ -1,5 +1,7 @@
 .env
 *.sqlite3
+backend/data.json
+*.dump
 __pycache__/
 *.pyc
 backend/.venv/

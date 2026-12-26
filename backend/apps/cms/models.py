@@ -1,9 +1,11 @@
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
 
-from apps.core.models import TimeStamped
+from apps.core.constraints import one_of
+from apps.core.models import TimeStamped, save_with_unique
 
 
 class SluggedMixin(models.Model):
@@ -14,13 +16,15 @@ class SluggedMixin(models.Model):
         abstract = True
 
     def save(self, *args, **kwargs):
-        if not self.slug:
-            base = slugify(getattr(self, self.slug_source))[:120] or "item"
-            slug, n = base, 2
-            while type(self).objects.filter(slug=slug).exclude(pk=self.pk).exists():
-                slug, n = f"{base}-{n}", n + 1
-            self.slug = slug
-        super().save(*args, **kwargs)
+        save = lambda: super(SluggedMixin, self).save(*args, **kwargs)  # noqa: E731
+        return save() if self.slug else save_with_unique(self, "slug", self.free_slug, save)
+
+    def free_slug(self):
+        base = slugify(getattr(self, self.slug_source))[:120] or "item"
+        slug, n = base, 2
+        while type(self).objects.filter(slug=slug).exclude(pk=self.pk).exists():
+            slug, n = f"{base}-{n}", n + 1
+        return slug
 
 
 class SiteSettings(TimeStamped):
@@ -41,6 +45,7 @@ class SiteSettings(TimeStamped):
 
     class Meta:
         verbose_name = verbose_name_plural = "Site settings"
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name="sitesettings_single_row")]
 
     def save(self, *args, **kwargs):
         self.pk = 1
@@ -176,20 +181,24 @@ class CaseStudy(Ordered, TimeStamped):
     review = models.TextField(blank=True)
     reviewer_name = models.CharField(max_length=120, blank=True)
     reviewer_role = models.CharField(max_length=120, blank=True)
-    rating = models.PositiveSmallIntegerField(null=True, blank=True, help_text="1–5")
+    rating = models.PositiveSmallIntegerField(null=True, blank=True, help_text="1–5", validators=[MinValueValidator(1), MaxValueValidator(5)])
 
     class Meta(Ordered.Meta):
         verbose_name = "client project"
         verbose_name_plural = "client projects"
+        constraints = [models.CheckConstraint(condition=models.Q(rating__range=(1, 5)), name="casestudy_rating_range")]
 
     def __str__(self):
         return f"{self.title} ({self.client_name})"
 
 
+class PostStatus(models.TextChoices):
+    DRAFT = "draft", "Draft"
+    PUBLISHED = "published", "Published"
+
+
 class BlogPost(SluggedMixin, TimeStamped):
-    class Status(models.TextChoices):
-        DRAFT = "draft", "Draft"
-        PUBLISHED = "published", "Published"
+    Status = PostStatus
 
     title = models.CharField(max_length=200)
     excerpt = models.CharField(max_length=320, blank=True)
@@ -204,7 +213,8 @@ class BlogPost(SluggedMixin, TimeStamped):
     )
 
     class Meta:
-        ordering = ["-published_at", "-created_at"]
+        ordering = [models.F("published_at").desc(nulls_last=True), "-created_at"]
+        constraints = [one_of("blogpost", "status", PostStatus)]
 
     @property
     def reading_minutes(self):
@@ -219,12 +229,15 @@ class BlogPost(SluggedMixin, TimeStamped):
         return self.title
 
 
+class EmploymentType(models.TextChoices):
+    FULL_TIME = "full_time", "Full-time"
+    PART_TIME = "part_time", "Part-time"
+    CONTRACT = "contract", "Contract"
+    INTERNSHIP = "internship", "Internship"
+
+
 class JobOpening(SluggedMixin, Ordered, TimeStamped):
-    class Type(models.TextChoices):
-        FULL_TIME = "full_time", "Full-time"
-        PART_TIME = "part_time", "Part-time"
-        CONTRACT = "contract", "Contract"
-        INTERNSHIP = "internship", "Internship"
+    Type = EmploymentType
 
     title = models.CharField(max_length=140)
     department = models.CharField(max_length=80, default="Engineering")
@@ -236,7 +249,7 @@ class JobOpening(SluggedMixin, Ordered, TimeStamped):
     is_open = models.BooleanField(default=True)
 
     class Meta(Ordered.Meta):
-        pass
+        constraints = [one_of("jobopening", "employment_type", EmploymentType)]
 
     def __str__(self):
         return self.title

@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 User = get_user_model()
@@ -26,7 +27,10 @@ class UserSerializer(serializers.ModelSerializer):
             "password",
         ]
         read_only_fields = ["last_login", "date_joined"]
-        extra_kwargs = {"username": {"required": False}}
+        extra_kwargs = {
+            "username": {"required": False},
+            "email": {"validators": [UniqueValidator(User.objects.all(), message="Someone on the team already uses this email.", lookup="iexact")]},
+        }
 
     def validate_password(self, value):
         if value:
@@ -46,7 +50,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated):
         password = validated.pop("password", None)
-        if validated.get("email", instance.email) != instance.email:
+        if validated.get("email", instance.email).lower() != instance.email:
             instance.google_sub = None  # the old address's Google account loses access
         for k, v in validated.items():
             setattr(instance, k, v)
@@ -88,7 +92,7 @@ class EmailTokenObtainSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
         login = attrs.get(self.username_field, "")
         if "@" in login:
-            match = User.objects.filter(email__iexact=login).first()
+            match = User.objects.filter(email=login.lower()).first()
             if match:
                 attrs[self.username_field] = match.get_username()
         return super().validate(attrs)

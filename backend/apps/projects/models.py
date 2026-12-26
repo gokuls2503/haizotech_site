@@ -1,8 +1,10 @@
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
-from apps.core.models import TimeStamped
+from apps.core.constraints import at_least, one_of
+from apps.core.models import TimeStamped, save_with_unique
 
 User = settings.AUTH_USER_MODEL
 
@@ -14,13 +16,16 @@ class Priority(models.IntegerChoices):
     URGENT = 4, "Urgent"
 
 
+class ProjectStatus(models.TextChoices):
+    PLANNING = "planning", "Planning"
+    ACTIVE = "active", "Active"
+    ON_HOLD = "on_hold", "On hold"
+    COMPLETED = "completed", "Completed"
+    CANCELLED = "cancelled", "Cancelled"
+
+
 class Project(TimeStamped):
-    class Status(models.TextChoices):
-        PLANNING = "planning", "Planning"
-        ACTIVE = "active", "Active"
-        ON_HOLD = "on_hold", "On hold"
-        COMPLETED = "completed", "Completed"
-        CANCELLED = "cancelled", "Cancelled"
+    Status = ProjectStatus
 
     name = models.CharField(max_length=160)
     code = models.CharField(max_length=16, unique=True, blank=True)
@@ -32,7 +37,7 @@ class Project(TimeStamped):
     priority = models.IntegerField(choices=Priority.choices, default=Priority.MEDIUM)
     start_date = models.DateField(null=True, blank=True)
     due_date = models.DateField(null=True, blank=True)
-    budget = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    budget = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
     color = models.CharField(max_length=9, default="#1E82E8")
     manager = models.ForeignKey(
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name="managed_projects"
@@ -43,14 +48,22 @@ class Project(TimeStamped):
 
     class Meta:
         ordering = ["-updated_at"]
+        constraints = [
+            one_of("project", "status", ProjectStatus), one_of("project", "priority", Priority), at_least("project", "budget"),
+            models.CheckConstraint(condition=models.Q(due_date__gte=models.F("start_date")), name="project_dates_in_order"),
+        ]
 
     def save(self, *args, **kwargs):
-        if not self.code:
-            last = Project.objects.order_by("-id").first()
-            self.code = f"HZ-{(last.id + 1 if last else 1):03d}"
-            while Project.objects.filter(code=self.code).exists():
-                self.code = f"HZ-{int(self.code[3:]) + 1:03d}"
-        super().save(*args, **kwargs)
+        save = lambda: super(Project, self).save(*args, **kwargs)  # noqa: E731
+        return save() if self.code else save_with_unique(self, "code", self.free_code, save)
+
+    @staticmethod
+    def free_code():
+        last = Project.objects.order_by("-id").first()
+        n = last.id + 1 if last else 1
+        while Project.objects.filter(code=f"HZ-{n:03d}").exists():
+            n += 1
+        return f"HZ-{n:03d}"
 
     @property
     def progress(self):
@@ -81,12 +94,15 @@ class Milestone(TimeStamped):
         return self.title
 
 
+class TaskStatus(models.TextChoices):
+    TODO = "todo", "To do"
+    IN_PROGRESS = "in_progress", "In progress"
+    REVIEW = "review", "In review"
+    DONE = "done", "Done"
+
+
 class Task(TimeStamped):
-    class Status(models.TextChoices):
-        TODO = "todo", "To do"
-        IN_PROGRESS = "in_progress", "In progress"
-        REVIEW = "review", "In review"
-        DONE = "done", "Done"
+    Status = TaskStatus
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="tasks")
     milestone = models.ForeignKey(
@@ -103,13 +119,18 @@ class Task(TimeStamped):
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name="reported_tasks"
     )
     due_date = models.DateField(null=True, blank=True)
-    estimate_hours = models.DecimalField(max_digits=6, decimal_places=1, null=True, blank=True)
+    estimate_hours = models.DecimalField(max_digits=6, decimal_places=1, null=True, blank=True, validators=[MinValueValidator(0)])
     labels = models.JSONField(default=list, blank=True)
     order = models.PositiveIntegerField(default=0)
     completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["order", "-priority", "id"]
+        constraints = [one_of("task", "status", TaskStatus), one_of("task", "priority", Priority), at_least("task", "estimate_hours")]
+        indexes = [
+            # someone's open tasks, by date
+            models.Index(fields=["assignee", "due_date"], condition=~models.Q(status="done"), name="task_open_by_assignee"),
+        ]
 
     def save(self, *args, **kwargs):
         if self.status == self.Status.DONE and not self.completed_at:
@@ -141,6 +162,8 @@ class TimeEntry(TimeStamped):
     class Meta:
         ordering = ["-date", "-created_at"]
         verbose_name_plural = "time entries"
+        constraints = [models.CheckConstraint(condition=models.Q(hours__gt=0, hours__lte=24), name="timeentry_hours_range")]
+        indexes = [models.Index(fields=["user", "-date"], name="timeentry_user_date")]
 
 
 class Activity(models.Model):
@@ -157,6 +180,10 @@ class Activity(models.Model):
     class Meta:
         ordering = ["-created_at"]
         verbose_name_plural = "activity"
+        indexes = [
+            models.Index(fields=["-created_at"], name="activity_recent"),
+            models.Index(fields=["project", "-created_at"], name="activity_project_recent"),
+        ]
 
     @classmethod
     def log(cls, actor, verb, target="", project=None):

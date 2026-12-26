@@ -85,8 +85,8 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 # --- Database -------------------------------------------------------------
-# PostgreSQL in every real environment. SQLite is only a convenience for a
-# quick local run without a Postgres server (DB_ENGINE=sqlite).
+# PostgreSQL in production. SQLite is only a convenience for a quick local run
+# without a Postgres server (DB_ENGINE=sqlite).
 if env("DB_ENGINE", "postgres") == "sqlite":
     DATABASES = {
         "default": {
@@ -103,7 +103,10 @@ else:
             "PASSWORD": env("POSTGRES_PASSWORD", ""),
             "HOST": env("POSTGRES_HOST", "localhost"),
             "PORT": env("POSTGRES_PORT", "5432"),
-            "CONN_MAX_AGE": 60,
+            "CONN_MAX_AGE": int(env("POSTGRES_CONN_MAX_AGE", 60)),
+            "CONN_HEALTH_CHECKS": True,  # replace connections that died, e.g. after a database restart
+            # POSTGRES_SSLMODE=require when the database is on another machine
+            "OPTIONS": {"connect_timeout": 5, "sslmode": env("POSTGRES_SSLMODE", "prefer")},
         }
     }
 
@@ -144,7 +147,7 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
         "rest_framework.filters.SearchFilter",
-        "rest_framework.filters.OrderingFilter",
+        "apps.core.filters.StableOrderingFilter",
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
     "PAGE_SIZE": 25,

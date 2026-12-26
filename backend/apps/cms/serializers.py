@@ -22,7 +22,10 @@ class PageContentSerializer(serializers.ModelSerializer):
     def validate_data(self, value):
         if not isinstance(value, dict):
             raise serializers.ValidationError("Expected an object of sections.")
-        if len(json.dumps(value)) > self.MAX_BYTES:
+        text = json.dumps(value)
+        if "\\u0000" in text:  # PostgreSQL cannot store this character
+            raise serializers.ValidationError("The text contains a character that can't be saved.")
+        if len(text) > self.MAX_BYTES:
             raise serializers.ValidationError("This page has too much content to save.")
         return value
 
@@ -55,11 +58,6 @@ class CaseStudySerializer(serializers.ModelSerializer):
     class Meta:
         model = CaseStudy
         fields = "__all__"
-
-    def validate_rating(self, value):
-        if value is not None and not 1 <= value <= 5:
-            raise serializers.ValidationError("Rating must be between 1 and 5.")
-        return value
 
 
 class BlogPostSerializer(serializers.ModelSerializer):

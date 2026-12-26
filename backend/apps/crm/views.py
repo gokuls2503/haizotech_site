@@ -1,3 +1,4 @@
+import ipaddress
 import logging
 import os
 from datetime import timedelta
@@ -6,6 +7,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.http import FileResponse, Http404
 from django.core.mail import send_mail
+from django.db import transaction
 from django.db.models import Case, Count, F, Value, When
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -33,7 +35,11 @@ log = logging.getLogger(__name__)
 
 def client_ip(request):
     # Nginx sets X-Real-IP; X-Forwarded-For's first entry is client-controlled.
-    return request.META.get("HTTP_X_REAL_IP") or request.META.get("REMOTE_ADDR")
+    ip = request.META.get("HTTP_X_REAL_IP") or request.META.get("REMOTE_ADDR")
+    try:
+        return str(ipaddress.ip_address(ip))
+    except ValueError:  # e.g. empty behind a Unix socket; PostgreSQL only stores real addresses
+        return None
 
 
 def notify(subject, body):
@@ -136,14 +142,16 @@ class LeadViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def convert(self, request, pk=None):
         """Turn a lead into a client (and mark it won)."""
-        lead = self.get_object()
-        if not lead.client:
-            lead.client = Client.objects.create(
-                name=lead.name, company=lead.company, email=lead.email, phone=lead.phone
-            )
-        lead.status = Lead.Status.WON
-        lead.save()
-        Activity.log(request.user, "converted lead to client:", str(lead.client))
+        with transaction.atomic():
+            # locked, so a double click can't create two clients
+            lead = Lead.objects.select_for_update().get(pk=self.get_object().pk)
+            if not lead.client:
+                lead.client = Client.objects.create(
+                    name=lead.name, company=lead.company, email=lead.email, phone=lead.phone
+                )
+            lead.status = Lead.Status.WON
+            lead.save()
+            Activity.log(request.user, "converted lead to client:", str(lead.client))
         return Response(LeadSerializer(lead).data)
 
     @action(detail=False, methods=["get"])

@@ -23,7 +23,7 @@ def visible_projects(user):
     qs = Project.objects.all()
     if user.is_manager_role:
         return qs
-    return qs.filter(Q(manager=user) | Q(members=user)).distinct()
+    return qs.filter(Q(manager=user) | Q(pk__in=user.projects.order_by().values("pk")))  # no join, so counts stay right
 
 
 def check_project_access(user, project):
@@ -153,7 +153,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     class ReorderItem(serializers.Serializer):
         id = serializers.IntegerField()
         status = serializers.ChoiceField(choices=Task.Status.choices)
-        order = serializers.IntegerField(min_value=0)
+        order = serializers.IntegerField(min_value=0, max_value=2_147_483_647)
 
     @action(detail=False, methods=["post"])
     def reorder(self, request):

@@ -105,9 +105,15 @@ class PlatformTests(APITestCase):
     def test_application_resume_is_private(self):
         import tempfile
         from django.core.files.uploadedfile import SimpleUploadedFile
-        from django.test import override_settings
+        from unittest import mock
 
-        with tempfile.TemporaryDirectory() as tmp, override_settings(PRIVATE_MEDIA_ROOT=tmp):
+        from django.core.files.storage import FileSystemStorage
+
+        from apps.crm.models import JobApplication
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            JobApplication._meta.get_field("resume"), "storage", FileSystemStorage(location=tmp)
+        ):
             pdf = SimpleUploadedFile("cv.pdf", b"%PDF-1.4 test", content_type="application/pdf")
             r = self.client.post("/api/public/applications/", {"name": "C", "email": "c@d.com", "resume": pdf}, format="multipart")
             self.assertEqual(r.status_code, 201, r.content)
@@ -115,7 +121,6 @@ class PlatformTests(APITestCase):
             r = self.client.post("/api/public/applications/", {"name": "C", "email": "c@d.com", "resume": exe}, format="multipart")
             self.assertEqual(r.status_code, 400)
 
-            from apps.crm.models import JobApplication
             app = JobApplication.objects.latest("id")
             self.assertEqual(self.client.get(f"/api/admin/applications/{app.id}/resume/").status_code, 401)
             self.login("admin@test.local")
@@ -125,7 +130,7 @@ class PlatformTests(APITestCase):
             r = self.client.get(f"/api/admin/applications/{app.id}/resume/")
             self.assertEqual(r.status_code, 200)
             self.assertEqual(b"".join(r.streaming_content), b"%PDF-1.4 test")
-            r.close()
+            # not r.close(): that would also close the database connection this test is using
 
     def test_project_code_and_lead_conversion(self):
         self.login("admin@test.local")

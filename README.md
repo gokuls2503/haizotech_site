@@ -5,7 +5,7 @@
 | Public website | React 19, Vite, Tailwind CSS 4, Framer Motion | `frontend/src/public` |
 | Admin portal (`/admin`) | React (same app, separate lazy-loaded bundle), TanStack Query | `frontend/src/admin` |
 | API | Django 6, Django REST Framework, JWT (SimpleJWT) | `backend/` |
-| Database | SQLite (PostgreSQL optional) | `backend/db.sqlite3` |
+| Database | PostgreSQL in production, SQLite for local development | `backend/.env` |
 
 ```
 Browser ──► Vite dev server (localhost:5173)
@@ -89,13 +89,67 @@ python manage.py runserver 8001
 VITE_DEV_API=http://127.0.0.1:8001 npm run dev -- --port 5174
 ```
 
-To use PostgreSQL instead, set `DB_ENGINE=postgres` and the `POSTGRES_*` values in `backend/.env`.
+To use PostgreSQL instead, see **PostgreSQL on the server** below.
 
 `seed` loads the content from the current site. `--demo` adds a sample client, project, tasks,
 leads and a job opening, plus a member account `dev@example.com` / `demo-dev-pass-123` so
 you can see the member view. Skip `--demo` in production.
 
-Tests: `python manage.py test apps` (backend).
+Tests: `python manage.py test apps` (backend). They run on whichever database `.env` selects; run them on both
+after changing a model (`DB_ENGINE=postgres python manage.py test apps`, the database user needs `CREATEDB`).
+
+---
+
+## PostgreSQL on the server
+
+Needs PostgreSQL 14 or newer (tested on 17). Create the database and its own user:
+
+```bash
+sudo apt install postgresql
+sudo -u postgres createuser --pwprompt haizotech
+sudo -u postgres createdb --owner haizotech --encoding UTF8 --template template0 haizotech
+```
+
+In `backend/.env` on the server:
+
+```
+DEBUG=False
+SECRET_KEY=...            # python -c "import secrets; print(secrets.token_urlsafe(50))"
+ALLOWED_HOSTS=your-domain
+DB_ENGINE=postgres
+POSTGRES_DB=haizotech
+POSTGRES_USER=haizotech
+POSTGRES_PASSWORD=...
+POSTGRES_HOST=localhost
+```
+
+Then build the tables with `python manage.py migrate`.
+
+**Bring the local data along** (instead of `seed`, and before anyone uses the new site):
+
+```bash
+# on the development machine, in backend/
+DB_ENGINE=sqlite python manage.py migrate
+DB_ENGINE=sqlite python manage.py dumpdata -e contenttypes -e auth.permission -e admin -e sessions -e token_blacklist -o data.json
+# copy data.json, media/ and private/ to backend/ on the server, then there:
+python manage.py loaddata data.json && rm data.json
+```
+
+`data.json` holds personal details and password hashes: send it over SSH (`scp`) and delete both copies afterwards.
+Everyone signs in again after the move.
+
+**Every day**, from cron: a backup, and a clean-up of expired sign-in tokens.
+
+```bash
+pg_dump --format=custom --file=haizotech-$(date +%F).dump haizotech      # restore: pg_restore --clean --if-exists -d haizotech FILE
+python manage.py flushexpiredtokens && python manage.py clearsessions
+```
+
+Keep copies off the server, together with `media/` and `private/`.
+
+**What the database enforces itself**: valid statuses, roles and types; no negative amounts; hours, ratings and project
+dates in range; lower-case, unique emails; a single settings row. The rules are in each model's `Meta` (helpers in
+`apps/core/constraints.py`). Adding an option to a list needs `makemigrations`.
 
 ---
 

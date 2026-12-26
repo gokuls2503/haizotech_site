@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
 from apps.accounts.serializers import UserMiniSerializer
 
@@ -91,6 +92,7 @@ class SubscriberSerializer(serializers.ModelSerializer):
     class Meta:
         model = Subscriber
         fields = "__all__"
+        extra_kwargs = {"email": {"validators": [UniqueValidator(Subscriber.objects.all(), message="This email is already on the list.", lookup="iexact")]}}
 
 
 class SubscriptionSerializer(serializers.ModelSerializer):

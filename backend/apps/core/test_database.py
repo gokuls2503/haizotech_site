@@ -109,6 +109,21 @@ class DatabaseTests(APITestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():  # other problems still surface
             Project.objects.create(name="x", budget=-1)
 
+    def test_projects_and_products_are_numbered_apart(self):
+        def add(**body):
+            return self.client.post("/api/admin/projects/", {"name": "x", **body}, format="json").data
+
+        buyer = Client.objects.create(name="A")
+        self.assertEqual([add(client=buyer.pk)["code"], add(kind="product")["code"], add()["code"]], ["HTC-001", "HTP-001", "HTC-002"])
+        self.assertIsNone(add(kind="product", client=buyer.pk)["client"])
+        first = Project.objects.get(code="HTC-001")
+        url = f"/api/admin/projects/{first.pk}/"
+        self.assertEqual(self.client.patch(url, {"name": "y"}, format="json").data["code"], "HTC-001")
+        moved = self.client.patch(url, {"kind": "product"}, format="json").data
+        self.assertEqual((moved["code"], moved["client"]), ("HTP-003", None))
+        self.assertEqual(self.client.patch(url, {"kind": "nope"}, format="json").status_code, 400)
+        self.refused(lambda: Project.objects.update(kind="nope"))
+
     def test_unusable_ip_address_is_left_empty(self):
         get = RequestFactory().get
         self.assertIsNone(client_ip(get("/", REMOTE_ADDR="")))

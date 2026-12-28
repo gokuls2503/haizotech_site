@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.files.storage import FileSystemStorage
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 
 from apps.core.constraints import at_least, lowercase, one_of
@@ -22,6 +22,9 @@ def add_months(date, months):
     return date.replace(year=year, month=month + 1, day=min(date.day, calendar.monthrange(year, month + 1)[1]))
 
 
+gst_validator = RegexValidator(r"^\d{2}[A-Za-z0-9]{13}\Z", "A GST number has 15 letters and digits, starting with 2 digits.")
+
+
 class Client(TimeStamped):
     name = models.CharField(max_length=160)
     company = models.CharField(max_length=160, blank=True)
@@ -30,6 +33,7 @@ class Client(TimeStamped):
     website = models.URLField(blank=True)
     industry = models.CharField(max_length=80, blank=True)
     address = models.TextField(blank=True)
+    gst_number = models.CharField(max_length=15, blank=True, validators=[gst_validator])
     notes = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
 

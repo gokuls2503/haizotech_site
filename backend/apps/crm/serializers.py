@@ -26,6 +26,9 @@ class ClientSerializer(serializers.ModelSerializer):
         model = Client
         fields = "__all__"
 
+    def validate_gst_number(self, value):
+        return value.upper()
+
 
 class LeadSerializer(serializers.ModelSerializer):
     assigned_to_detail = UserMiniSerializer(source="assigned_to", read_only=True)

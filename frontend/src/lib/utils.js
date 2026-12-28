@@ -28,6 +28,18 @@ export function initials(name = "") {
 export const money = (v) =>
   v == null || v === "" ? "—" : `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
+/** Always with paise, for documents and columns of figures. */
+export const exact = (v) => `₹${Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** 1.5K, 2.4L, 1.2Cr: short enough for a chart axis. */
+export const shortMoney = (v) => {
+  const [n, unit] = v >= 1e7 ? [v / 1e7, "Cr"] : v >= 1e5 ? [v / 1e5, "L"] : v >= 1e3 ? [v / 1e3, "K"] : [v, ""];
+  return `₹${Number(n.toFixed(2))}${unit}`;
+};
+
+/** Today plus some days, as YYYY-MM-DD in local time. */
+export const isoDay = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return d.toLocaleDateString("en-CA"); };
+
 /** Amount in its own currency, with decimals only when there are any. */
 export const price = (v, currency = "INR") =>
   v == null || v === "" ? "—" : Number(v).toLocaleString("en-IN", { style: "currency", currency, minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 });

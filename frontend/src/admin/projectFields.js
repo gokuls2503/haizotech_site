@@ -2,9 +2,12 @@ export const PROJECT_STATUS = [["planning", "Planning"], ["active", "Active"], [
 export const TASK_STATUS = [["todo", "To do"], ["in_progress", "In progress"], ["review", "In review"], ["done", "Done"]];
 export const PRIORITIES = [[1, "Low"], [2, "Medium"], [3, "High"], [4, "Urgent"]];
 
+export const PROJECT_KIND = [["client", "Client project"], ["product", "Our product"]];
+
 export const PROJECT_FIELDS = [
+  { name: "kind", label: "Type", type: "select", options: PROJECT_KIND, required: true, span: 2 },
   { name: "name", label: "Project name", required: true, span: 2 },
-  { name: "client", label: "Client", type: "client", required: true },
+  { name: "client", label: "Client", type: "client", required: true, hidden: (v) => v.kind === "product" },
   { name: "manager", label: "Project manager", type: "user", required: true },
   { name: "status", label: "Status", type: "select", options: PROJECT_STATUS, required: true },
   { name: "priority", label: "Priority", type: "select", options: PRIORITIES, numeric: true, required: true },

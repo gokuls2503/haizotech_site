@@ -127,12 +127,12 @@ export default function AdminLayout() {
 
   return (
     <div className="admin relative isolate min-h-screen bg-ink" style={{ "--accent": here?.color || "#1e82e8" }} onPointerMove={followPointer}>
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden print:hidden">
         <div className="grid-bg absolute inset-0 opacity-60" />
         <div className="admin-aura drift absolute -right-40 -top-56 h-[620px] w-[620px]" />
         <div className="admin-aura drift drift-b absolute -bottom-72 left-1/4 h-[560px] w-[560px] opacity-70" />
       </div>
-      <aside className="fixed inset-y-3 left-3 z-30 hidden w-60 overflow-hidden rounded-2xl border border-line bg-panel/80 shadow-xl shadow-black/10 backdrop-blur-xl lg:block">
+      <aside className="fixed inset-y-3 left-3 z-30 hidden w-60 overflow-hidden rounded-2xl border border-line bg-panel/80 shadow-xl shadow-black/10 backdrop-blur-xl lg:block print:hidden">
         <Sidebar id="desk" onSearch={search} />
       </aside>
       <AnimatePresence>
@@ -145,14 +145,14 @@ export default function AdminLayout() {
           </motion.div>
         )}
       </AnimatePresence>
-      <div className="lg:pl-[252px]">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-1.5 border-b border-line bg-ink/80 px-3 backdrop-blur lg:hidden">
+      <div className="lg:pl-[252px] print:pl-0">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-1.5 border-b border-line bg-ink/80 px-3 backdrop-blur lg:hidden print:hidden">
           <button onClick={() => setOpen(true)} className="grid h-10 w-10 place-items-center rounded-lg text-white" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
           <span className="min-w-0 truncate font-display font-bold text-white">{here?.label || "HaizoTech Admin"}</span>
           <button onClick={search} className="ml-auto grid h-10 w-10 place-items-center rounded-lg text-slate-300" aria-label="Find anything"><Search className="h-5 w-5" /></button>
           <ThemeToggle />
         </header>
-        <motion.main key={pathname} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }} className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:pt-3">
+        <motion.main key={pathname} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }} className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:pt-3 print:p-0">
           <Outlet />
         </motion.main>
       </div>

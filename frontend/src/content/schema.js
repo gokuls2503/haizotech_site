@@ -135,7 +135,6 @@ export const PAGES = [
         key: "industries", title: "Industries", note: "The industries are under Website > Industries. The Services page shows this section too, with the same text.",
         fields: heading("Industries", "Domain knowledge,", "not just delivery.", "Not on the list? The engineering is the same — the domain work is what we learn with you."),
       },
-      { key: "products", title: "Products", note: "The products are under Website > Products.", fields: heading("Our products", "Proprietary products,", "engineered with precision.") },
       {
         key: "approach", title: "How we work",
         fields: [
@@ -153,7 +152,7 @@ export const PAGES = [
             "Typecheck, lint and tests gate every merge", "0% outsourced", "24/7 uptime monitoring on what we ship"]),
         ],
       },
-      { key: "testimonials", title: "Testimonials", note: "Quotes are under Website > Testimonials. Hidden while there are none.", fields: heading("Clients", "In their words.") },
+      { key: "testimonials", title: "Testimonials", note: "Quotes are under Website > Testimonials. The About page shows this section too, with the same heading. Hidden while there are no quotes.", fields: heading("Clients", "In their words.") },
       banner(),
       { ...seo("HaizoTech — Custom software & AI systems, plainly delivered", "HaizoTech is a product studio and software agency in Coimbatore, India. Custom software, web & mobile apps, AI systems and IT infrastructure — with 100% code ownership."), note: "Used for every page that has none of its own." },
     ],
@@ -279,6 +278,7 @@ export const PAGES = [
           bool("show_location", "Location card", true), text("location", "Location title", "Coimbatore, Tamil Nadu"),
         ],
       },
+      { key: "testimonials", title: "Testimonials", note: "Quotes are under Website > Testimonials, and the heading is edited on the Home page. Hidden while there are no quotes.", fields: [] },
       banner(),
       seo(),
     ],

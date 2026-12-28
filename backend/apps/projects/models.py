@@ -24,10 +24,20 @@ class ProjectStatus(models.TextChoices):
     CANCELLED = "cancelled", "Cancelled"
 
 
+class ProjectKind(models.TextChoices):
+    CLIENT = "client", "Client project"
+    PRODUCT = "product", "Our product"
+
+
 class Project(TimeStamped):
+    """Work for a client (HTC-001) or on one of our own products (HTP-001)."""
+
     Status = ProjectStatus
+    Kind = ProjectKind
+    PREFIXES = {ProjectKind.CLIENT: "HTC", ProjectKind.PRODUCT: "HTP"}
 
     name = models.CharField(max_length=160)
+    kind = models.CharField(max_length=8, choices=Kind.choices, default=Kind.CLIENT)
     code = models.CharField(max_length=16, unique=True, blank=True)
     client = models.ForeignKey(
         "crm.Client", null=True, blank=True, on_delete=models.SET_NULL, related_name="projects"
@@ -49,7 +59,7 @@ class Project(TimeStamped):
     class Meta:
         ordering = ["-updated_at"]
         constraints = [
-            one_of("project", "status", ProjectStatus), one_of("project", "priority", Priority), at_least("project", "budget"),
+            one_of("project", "kind", ProjectKind), one_of("project", "status", ProjectStatus), one_of("project", "priority", Priority), at_least("project", "budget"),
             models.CheckConstraint(condition=models.Q(due_date__gte=models.F("start_date")), name="project_dates_in_order"),
         ]
 
@@ -57,16 +67,17 @@ class Project(TimeStamped):
         save = lambda: super(Project, self).save(*args, **kwargs)  # noqa: E731
         return save() if self.code else save_with_unique(self, "code", self.free_code, save)
 
-    @staticmethod
-    def free_code():
-        last = Project.objects.order_by("-id").first()
-        n = last.id + 1 if last else 1
-        while Project.objects.filter(code=f"HZ-{n:03d}").exists():
-            n += 1
-        return f"HZ-{n:03d}"
+    def free_code(self):
+        """The next number of this kind: client projects and products are counted apart."""
+        stem = f"{self.PREFIXES[self.kind]}-"
+        used = Project.objects.filter(code__startswith=stem).values_list("code", flat=True)
+        return f"{stem}{max((int(n) for c in used if (n := c[len(stem):]).isdecimal()), default=0) + 1:03d}"
 
     @property
     def progress(self):
+        """Share of tasks done; a completed project is always at 100."""
+        if self.status == ProjectStatus.COMPLETED:
+            return 100
         total = getattr(self, "task_total", None)
         done = getattr(self, "task_done", None)
         if total is None:

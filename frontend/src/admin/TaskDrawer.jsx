@@ -8,13 +8,12 @@ import { FormFields } from "./Form";
 import { PRIORITIES, TASK_STATUS } from "./projectFields";
 import { Avatar, Button, Confirm, Drawer, useToast } from "./ui";
 
-const fieldsFor = (milestones) => [
+const FIELDS = [
   { name: "title", label: "Title", required: true, span: 2 },
   { name: "status", label: "Status", type: "select", options: TASK_STATUS },
   { name: "priority", label: "Priority", type: "select", options: PRIORITIES, numeric: true },
   { name: "assignee", label: "Assignee", type: "user" },
   { name: "due_date", label: "Due date", type: "date" },
-  { name: "milestone", label: "Milestone", type: "select", allowEmpty: true, options: milestones.map((m) => [m.id, m.title]) },
   { name: "estimate_hours", label: "Estimate (hours)", type: "number", step: "0.5" },
   { name: "labels", label: "Labels", type: "list", span: 2, placeholder: "frontend, bug, client-review…" },
   { name: "description", label: "Description", type: "markdown", span: 2, rows: 6 },
@@ -101,14 +100,13 @@ function TimeLog({ task }) {
   );
 }
 
-export default function TaskDrawer({ task, open, onClose, projectId, milestones = [], defaults = {} }) {
+export default function TaskDrawer({ task, open, onClose, projectId, defaults = {} }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { user } = useAuth();
   const [values, setValues] = useState({});
   const [errors, setErrors] = useState({});
   const [confirm, setConfirm] = useState(false);
-  const fields = fieldsFor(milestones);
 
   useEffect(() => {
     if (open) {
@@ -131,8 +129,7 @@ export default function TaskDrawer({ task, open, onClose, projectId, milestones 
 
   const submit = (e) => {
     e.preventDefault();
-    const body = Object.fromEntries(fields.map((f) => [f.name, values[f.name] === "" ? null : values[f.name]]));
-    if (body.milestone) body.milestone = Number(body.milestone);
+    const body = Object.fromEntries(FIELDS.map((f) => [f.name, values[f.name] === "" ? null : values[f.name]]));
     save.mutate(body);
   };
   const canDelete = task && (user.is_manager || task.reporter === user.id);
@@ -146,7 +143,7 @@ export default function TaskDrawer({ task, open, onClose, projectId, milestones 
           <Button variant="ghost" onClick={onClose}>Close</Button>
           <Button type="submit" form="task-form" loading={save.isPending}>Save</Button>
         </>}>
-        <form id="task-form" onSubmit={submit}><FormFields fields={fields} values={values} setValues={setValues} errors={errors} /></form>
+        <form id="task-form" onSubmit={submit}><FormFields fields={FIELDS} values={values} setValues={setValues} errors={errors} /></form>
         {task && (
           <div className="mt-8 space-y-8 border-t border-line pt-6">
             <TimeLog task={task} />

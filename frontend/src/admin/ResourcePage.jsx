@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { adminApi } from "../lib/api";
@@ -27,6 +27,11 @@ export function useDebounced(value, ms = 300) {
  * embedded: part of another page, so it has no banner of its own
  * emptyContent: (open) => element shown when there are no records at all
  *
+ * onOpen:  (row) => called when a row is clicked, instead of opening its form
+ * formExtra: (values) => element under the form
+ * drafts:  "Add client" in the form goes to the Clients page and back without losing what was typed;
+ *          other pages can also open the form themselves with navigate(path, { state: { draft } })
+ *
  * onDone:  (row | null) => called when the form is saved (with the record) or cancelled
  *
  * ?new=1 in the address opens a blank form.
@@ -34,7 +39,7 @@ export function useDebounced(value, ms = 300) {
 export default function ResourcePage({
   title, subtitle, endpoint, fields, filters = [], defaults = {}, canCreate = true, canDelete = true,
   canEdit = true, rowTitle = (r) => r.title || r.name, ordering, extraActions, drawerExtra, toPayload = (v) => v, onDone,
-  embedded, card, columns = [], fixed, empty, emptyContent,
+  embedded, card, onOpen, formExtra, drafts, columns = [], fixed, empty, emptyContent,
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -48,7 +53,9 @@ export default function ResourcePage({
   const q = useDebounced(search);
 
   const [query, setQuery] = useSearchParams();
-  const { state } = useLocation();
+  const { state, pathname } = useLocation();
+  const navigate = useNavigate();
+  const draft = drafts && state?.draft;
   const wantsNew = query.has("new") && canCreate;
 
   const fixedKey = JSON.stringify(fixed);
@@ -72,6 +79,15 @@ export default function ResourcePage({
     setQuery((p) => { p.delete("new"); return p; }, { replace: true, state });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsNew]);
+  useEffect(() => {
+    if (!draft) return;
+    draft.id ? open(draft) : open(null, draft);
+    navigate(pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
+  const addClient = () => navigate("/admin/clients?new=1", { state: { draft: values, from: pathname } });
+  const formFields = drafts ? fields.map((f) => (f.type === "client" ? { ...f, onAdd: addClient } : f)) : fields;
+  const click = (r) => (onOpen ? onOpen(r) : canEdit && open(r));
   const close = () => setEditing(null);
   const cancel = () => { close(); onDone?.(null); };
 
@@ -81,10 +97,8 @@ export default function ResourcePage({
         ? adminApi(`/${endpoint}/${editing.id}/`, { method: "PATCH", body })
         : adminApi(`/${endpoint}/`, { method: "POST", body }),
     onSuccess: (row) => {
-      qc.invalidateQueries({ queryKey: ["admin", endpoint] });
+      qc.invalidateQueries({ queryKey: ["admin"] }); // counts and totals elsewhere may depend on it
       qc.invalidateQueries({ queryKey: ["public"] });
-      qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
-      if (endpoint === "subscribers") qc.invalidateQueries({ queryKey: ["admin", "subscriptions", "summary"] });
       toast(editing?.id ? "Saved" : "Created");
       close();
       onDone?.(row);
@@ -98,10 +112,8 @@ export default function ResourcePage({
   const del = useMutation({
     mutationFn: (row) => adminApi(`/${endpoint}/${row.id}/`, { method: "DELETE" }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin", endpoint] });
+      qc.invalidateQueries({ queryKey: ["admin"] }); // counts and totals elsewhere may depend on it
       qc.invalidateQueries({ queryKey: ["public"] });
-      qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
-      if (endpoint === "subscribers") qc.invalidateQueries({ queryKey: ["admin", "subscriptions", "summary"] });
       toast("Deleted");
       setDeleting(null);
       close();
@@ -162,7 +174,7 @@ export default function ResourcePage({
             const [head, ...restCols] = columns.filter((c) => c.key !== "view");
             const viewCol = columns.find((c) => c.key === "view");
             return (
-              <li key={r.id} className={cn("p-4 transition active:bg-white/[0.03]", canEdit && "cursor-pointer")} onClick={() => canEdit && open(r)}>
+              <li key={r.id} className={cn("p-4 transition active:bg-white/[0.03]", canEdit && "cursor-pointer")} onClick={() => click(r)}>
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1 text-sm">{head.render ? head.render(r) : r[head.key] ?? "—"}</div>
                   {canDelete && (
@@ -197,13 +209,13 @@ export default function ResourcePage({
             </thead>
             <tbody className="rows-in">
               {rows.map((r) => (
-                <tr key={r.id} className={cn("list-row group border-b border-line transition-colors last:border-0", canEdit && "cursor-pointer")} onClick={() => canEdit && open(r)}>
+                <tr key={r.id} className={cn("list-row group border-b border-line transition-colors last:border-0", canEdit && "cursor-pointer")} onClick={() => click(r)}>
                   {columns.map((c) => (
                     <td key={c.key} className={cn("px-4 py-3 align-middle", c.className)}>{c.render ? c.render(r) : r[c.key] ?? "—"}</td>
                   ))}
                   <td className="px-4 py-3 text-right">
                     <div className="flex justify-end gap-1 transition [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
-                      {canEdit && <button className="rounded-lg p-1.5 text-slate-400 transition hover:scale-110 hover:bg-white/5 hover:text-white" aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></button>}
+                      {canEdit && <button className="rounded-lg p-1.5 text-slate-400 transition hover:scale-110 hover:bg-white/5 hover:text-white" aria-label="Edit" onClick={(e) => { e.stopPropagation(); open(r); }}><Pencil className="h-3.5 w-3.5" /></button>}
                       {canDelete && (
                         <button className="rounded-lg p-1.5 text-slate-400 transition hover:scale-110 hover:bg-rose/10 hover:text-rose" aria-label="Delete" onClick={(e) => { e.stopPropagation(); setDeleting(r); }}>
                           <Trash2 className="h-3.5 w-3.5" />
@@ -242,7 +254,8 @@ export default function ResourcePage({
         }
       >
         <form id={formId} onSubmit={submit}>
-          <FormFields fields={fields} values={values} setValues={setValues} errors={errors} />
+          <FormFields fields={formFields} values={values} setValues={setValues} errors={errors} />
+          {formExtra?.(values)}
         </form>
         {editing?.id && drawerExtra?.(editing, close)}
       </Drawer>

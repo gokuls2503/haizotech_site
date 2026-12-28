@@ -147,6 +147,8 @@ export const STATUS_TONES = {
   draft: "gray", published: "green",
   // subscriptions
   trial: "violet", paused: "amber",
+  // quotations and invoices
+  sent: "blue", accepted: "green", declined: "gray", expired: "amber", paid: "green", partly_paid: "violet", overdue: "red",
 };
 export function StatusBadge({ value, label }) {
   return <Badge tone={STATUS_TONES[value] || "gray"}>{label || String(value).replace(/_/g, " ")}</Badge>;
@@ -283,7 +285,7 @@ export function StatCard({ icon: I, label, value, hint, tone = "#1E82E8", to, de
         <span className="text-sm text-slate-400">{label}</span>
         {I && <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl transition duration-300 group-hover:-rotate-12 group-hover:scale-110" style={{ color: tone, background: `color-mix(in srgb, ${tone} 15%, transparent)` }}><I className="h-4 w-4" /></span>}
       </div>
-      <Counter value={value} className="relative mt-2 block font-display text-3xl font-bold tabular-nums text-white sm:text-4xl" />
+      <Counter value={value} className={cn("relative mt-2 block font-display font-bold tabular-nums text-white", String(value).length > 5 ? "text-xl sm:text-3xl" : "text-3xl sm:text-4xl")} />
       {hint && <div className="relative mt-1 text-xs text-slate-500">{hint}</div>}
       <span aria-hidden className="grow-in absolute inset-x-0 bottom-0 h-0.5" style={{ background: `linear-gradient(90deg, ${tone}, transparent)`, animationDelay: `${delay + 0.3}s` }} />
     </>

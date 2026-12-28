@@ -6,6 +6,7 @@ import { blankRow } from "../content/schema";
 import { adminApi } from "../lib/api";
 import { ICON_NAMES, Icon } from "../lib/icons";
 import { cn } from "../lib/utils";
+import BillLines from "./BillLines";
 
 export const useUserOptions = () =>
   useQuery({ queryKey: ["admin", "users", "lookup"], queryFn: () => adminApi("/users/lookup/"), staleTime: 60_000 });
@@ -261,6 +262,9 @@ export function Field({ field, value, onChange, error }) {
     case "items":
       control = <ItemsInput field={field} value={value || []} onChange={onChange} />;
       break;
+    case "bill":
+      control = <BillLines value={value} onChange={onChange} />;
+      break;
     case "image":
       control = <ImageInput value={value} onChange={onChange} />;
       break;
@@ -288,10 +292,10 @@ export function Field({ field, value, onChange, error }) {
       control = <ClientSelect value={value} onChange={onChange} required={field.required} onAdd={field.onAdd} />;
       break;
     case "number":
-      control = <input type="number" step={field.step || "any"} className="input" value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)} placeholder={placeholder} />;
+      control = <input type="number" onFocus={(e) => e.target.select()} step={field.step || "any"} className="input" required={field.required} min={field.min} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)} placeholder={placeholder} />;
       break;
     case "date":
-      control = <input type="date" className="input" value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} />;
+      control = <input type="date" className="input" required={field.required} max={field.max} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} />;
       break;
     case "datetime":
       control = <input type="datetime-local" className="input" value={value ? value.slice(0, 16) : ""} onChange={(e) => onChange(e.target.value ? new Date(e.target.value).toISOString() : null)} />;
@@ -309,12 +313,12 @@ export function Field({ field, value, onChange, error }) {
   );
 }
 
-/** Renders a grid of fields bound to `values`. */
+/** Renders a grid of fields bound to `values`. `field.also(value, values)` returns other values to change along with it. */
 export function FormFields({ fields, values, setValues, errors = {} }) {
   return (
     <div className="form-in grid gap-4 sm:grid-cols-2">
       {fields.filter((f) => !f.hidden?.(values)).map((f) => (
-        <Field key={f.name} field={f} value={values[f.name]} error={errors[f.name]} onChange={(v) => setValues((s) => ({ ...s, [f.name]: v }))} />
+        <Field key={f.name} field={f} value={values[f.name]} error={errors[f.name]} onChange={(v) => setValues((s) => ({ ...s, [f.name]: v, ...f.also?.(v, s) }))} />
       ))}
     </div>
   );

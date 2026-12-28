@@ -132,11 +132,20 @@ class PlatformTests(APITestCase):
             self.assertEqual(b"".join(r.streaming_content), b"%PDF-1.4 test")
             # not r.close(): that would also close the database connection this test is using
 
+    def test_completed_project_is_at_100_percent(self):
+        self.login(self.admin.email)
+        url = f"/api/admin/projects/{self.client.post('/api/admin/projects/', {'name': 'No tasks'}).data['id']}/"
+        self.assertEqual(self.client.get(url).data["progress"], 0)
+        self.client.patch(url, {"status": "completed"})
+        self.assertEqual(self.client.get(url).data["progress"], 100)
+        self.client.patch(url, {"status": "active"})  # reopened: back to counting tasks
+        self.assertEqual(self.client.get(url).data["progress"], 0)
+
     def test_project_code_and_lead_conversion(self):
         self.login("admin@test.local")
         r = self.client.post("/api/admin/projects/", {"name": "New thing"})
         self.assertEqual(r.status_code, 201)
-        self.assertTrue(r.data["code"].startswith("HZ-"))
+        self.assertEqual((r.data["kind"], r.data["code"][:4]), ("client", "HTC-"))
         lead = Lead.objects.first()
         r = self.client.post(f"/api/admin/leads/{lead.id}/convert/")
         self.assertEqual(r.data["status"], "won")

@@ -9,6 +9,7 @@ import { useSettings } from "../../lib/usePublic";
 import { cn } from "../../lib/utils";
 import { FitScene, IdeaScene, PinScene, StackScene, TargetScene, VisionScene } from "../about/scenes";
 import { EditableHeader, PageCTA, SectionHeading } from "../components";
+import { Testimonials } from "../home/sections";
 
 const REFUSAL_SCENES = { fit: FitScene, stack: StackScene };
 const PURPOSE_SCENES = {
@@ -178,6 +179,7 @@ export default function About() {
       </section>
         ),
         team: <Team />,
+        testimonials: <Testimonials />,
         cta: <PageCTA page="about" />,
       }} />
     </>

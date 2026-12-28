@@ -11,6 +11,10 @@ import MyTasks from "./pages/MyTasks";
 import Leads from "./pages/Leads";
 import { Applications, Clients } from "./pages/Crm";
 import Subscriptions from "./pages/Subscriptions";
+import Accounting from "./pages/Accounting";
+import Billing from "./pages/Billing";
+import DocumentView from "./pages/DocumentView";
+import { Invoices, Quotations } from "./pages/Documents";
 import { CaseStudies, Industries, Jobs, Posts, Products, Services, Testimonials } from "./pages/Content";
 import Team from "./pages/Team";
 import Pages from "./pages/Pages";
@@ -53,6 +57,12 @@ export default function AdminApp() {
             <Route path="applications" element={<Role need="manager"><Applications /></Role>} />
             <Route path="subscriptions" element={<Role need="manager"><Subscriptions /></Role>} />
             <Route path="subscribers" element={<Navigate to="/admin/subscriptions?tab=subscribers" replace />} />
+            <Route path="accounting" element={<Role need="manager"><Accounting /></Role>} />
+            <Route path="quotations" element={<Role need="manager"><Quotations /></Role>} />
+            <Route path="quotations/:id" element={<Role need="manager"><DocumentView kind="quotations" /></Role>} />
+            <Route path="invoices" element={<Role need="manager"><Invoices /></Role>} />
+            <Route path="invoices/:id" element={<Role need="manager"><DocumentView kind="invoices" /></Role>} />
+            <Route path="billing" element={<Role need="manager"><Billing /></Role>} />
             <Route path="content/pages/:page?" element={<Role need="manager"><Pages /></Role>} />
             <Route path="content/services" element={<Role need="manager"><Services /></Role>} />
             <Route path="content/products" element={<Role need="manager"><Products /></Role>} />

@@ -111,7 +111,24 @@ const Chat = () => (
   </>
 );
 
-const SCENES = { board: Board, checklist: Checklist, funnel: Funnel, people: People, renew: Renew, resume: Resume, page: Page, gears: Gears, boxes: Cubes, trophy: Trophy, write: Write, chat: Chat };
+const Money = () => (
+  <>
+    {[30, 46, 38, 62, 80].map((h, i) => <rect key={i} x={18 + i * 24} y={98 - h} width="15" height={h} rx="4" fill={i === 4 ? A : SOFT} className="svc-drop" style={at(i * 0.25)} />)}
+    <path d="M12 100h126" strokeWidth="4" className="stroke-white/25" />
+    {[0, 1, 2, 3].map((i) => <g key={i} className="svc-drop" style={at(0.6 + i * 0.3)}><rect x="148" y={86 - i * 13} width="40" height="12" rx="6" fill="#ffc94d" /><rect x="156" y={90 - i * 13} width="24" height="4" rx="2" fill="#e0a92e" /></g>)}
+    <circle cx="168" cy="22" r="13" fill="#ffc94d" className="soft-bob" /><path d="M163 16h10M163 21h10M165 16c7 0 7 9-1 9l6 5" stroke="#8a5a00" strokeWidth="2" className="soft-bob" />
+  </>
+);
+
+const Bill = () => (
+  <>
+    <path d="M54 6h92v92l-11.500-8-11.500 8-11.500-8-11.500 8-11.500-8-11.500 8-11.500-8L54 98z" className={PAPER} /><rect x="66" y="18" width="38" height="9" rx="4.5" fill={A} />
+    {[40, 32, 46].map((w, i) => <g key={i}><rect x="66" y={38 + i * 12} width={w} height="5" rx="2.5" className={`svc-type ${INK}`} style={at(i * 0.45)} /><rect x="120" y={38 + i * 12} width="14" height="5" rx="2.5" fill="#35c8f5" className="svc-type" style={at(0.2 + i * 0.45)} /></g>)}
+    <g className="soft-bob"><circle cx="150" cy="74" r="19" fill="#10b981" /><path d="m141 74 6 7 12-13" pathLength="1" stroke="#fff" strokeWidth="5" className="svc-draw" style={at(0.9)} /></g>
+  </>
+);
+
+const SCENES = { board: Board, checklist: Checklist, funnel: Funnel, people: People, renew: Renew, resume: Resume, page: Page, gears: Gears, boxes: Cubes, trophy: Trophy, write: Write, chat: Chat, money: Money, bill: Bill };
 
 export function Scene({ name, className }) {
   const S = SCENES[name] || Board;

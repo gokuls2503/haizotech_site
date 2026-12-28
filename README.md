@@ -28,16 +28,24 @@ The content is edited from the admin (see **Website content** below).
 
 - **Dashboard** — your open tasks, overdue count, active projects with progress, activity feed,
   enquiries per month and lead pipeline (managers).
-- **Projects** — grid/list, auto codes (`HZ-001`), client, manager, team, budget, dates, repo &
-  staging links. Each project has a drag-and-drop **Kanban board**, list view, **milestones**,
-  **time tracking** (logged vs estimated, per person) and an **activity log**.
-- **Tasks** — priority, assignee, due date, milestone, estimate, labels, Markdown description,
+- **Projects** — client projects (`HTC-001`) and your own products (`HTP-001`) in two sections, grid/list, client, manager, team, budget, dates, repo &
+  staging links. Each project has a drag-and-drop **Kanban board** and a list view.
+  Progress is the share of tasks done, and always 100% once the project is set to Completed.
+- **Tasks** — priority, assignee, due date, estimate, labels, Markdown description,
   comments and time entries. "My tasks" groups everything by Overdue / Today / This week.
 - **CRM** — website enquiries land as **Leads** in a drag-and-drop pipeline (New → Contacted →
   Qualified → Proposal → Won/Lost), one-click convert to **Client**; **Applications** from the
   careers page (private résumé download); **Subscriptions**: the AI tools, domains, hosting and
   software the company pays for, with monthly cost and renewal dates (the dashboard shows what renews in the next
   30 days). Blog email subscribers are a tab on the same page.
+- **Accounting** (managers and admins)
+  - **Accounting** — money received today, this week, this month and this financial year (April to March), a
+    daily/weekly/monthly chart, expenses, what is left over, and unpaid invoices. Money counts on the day it was received.
+  - **Quotations** and **Invoices** — lines, discount, GST (CGST + SGST or IGST) and automatic numbers
+    (`QTN-2627-001`, `INV-2627-001`, restarting each April). An accepted quotation becomes an invoice in one click, and
+    both print or save as PDF. Paid, partly paid and overdue follow from the payments and the due date.
+  - **Billing** — payments received, against an invoice or as an advance, plus the bank details, GST number and usual
+    terms printed on the documents. These are never part of the public API.
 - **Website content**
   - **Pages** — the text, pictures, buttons, menu and footer of every page. Sections can be hidden and most
     can be reordered; Services, Our work, About, Careers and Blog can be switched off as whole pages.
@@ -48,7 +56,7 @@ The content is edited from the admin (see **Website content** below).
   | Role | Can do |
   |---|---|
   | Admin | Everything, incl. team accounts and site settings |
-  | Manager | All projects, CRM, website content |
+  | Manager | All projects, CRM, accounting, website content |
   | Member | Only projects they're on: tasks, comments, time |
 
 Email notifications go to `NOTIFY_EMAILS` for every new enquiry and application. Public forms
@@ -232,6 +240,8 @@ and back up `backend/media/` together with the database.
 | `/api/admin/{projects,milestones,tasks,comments,time-entries,activity}/` | JWT | project management |
 | `POST /api/admin/tasks/reorder/` | JWT | Kanban moves |
 | `/api/admin/{leads,clients,applications,subscribers,subscriptions}/` | Manager | CRM |
+| `/api/admin/{quotations,invoices,payments,expenses}/`, `/api/admin/{accounting,billing-settings}/` | Manager | accounting |
+| `POST /api/admin/quotations/<id>/invoice/` | Manager | turn a quotation into an invoice |
 | `/api/admin/{services,products,industries,posts,jobs,testimonials}/` | Manager | content |
 | `GET/PUT/DELETE /api/admin/content/<page>/` | Manager | page content (DELETE restores the original) |
 | `POST /api/admin/uploads/` | Manager | picture upload |

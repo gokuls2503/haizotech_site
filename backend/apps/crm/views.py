@@ -8,7 +8,7 @@ from django.conf import settings
 from django.http import FileResponse, Http404
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Case, Count, F, Value, When
+from django.db.models import Case, Count, F, ProtectedError, Value, When
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -115,12 +115,19 @@ class PublicSubscribeView(PublicFormView):
 class ClientViewSet(viewsets.ModelViewSet):
     serializer_class = ClientSerializer
     permission_classes = [IsManager]
-    search_fields = ["name", "company", "email", "industry"]
+    search_fields = ["name", "company", "email", "phone", "industry"]
     filterset_fields = ["is_active", "industry"]
     ordering_fields = ["name", "created_at"]
 
     def get_queryset(self):
         return Client.objects.annotate(project_count=Count("projects")).order_by("name")
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            message = "This client has quotations, invoices or payments. Set them to inactive instead."
+            return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class LeadViewSet(viewsets.ModelViewSet):

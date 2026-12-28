@@ -25,7 +25,14 @@ class ProjectSerializer(serializers.ModelSerializer):
         due = attrs.get("due_date", getattr(self.instance, "due_date", None))
         if start and due and due < start:
             raise serializers.ValidationError({"due_date": "Due date is before the start date."})
+        if attrs.get("kind", getattr(self.instance, "kind", None)) == Project.Kind.PRODUCT:
+            attrs["client"] = None  # our own work has no client
         return attrs
+
+    def update(self, instance, validated_data):
+        if validated_data.get("kind", instance.kind) != instance.kind:
+            instance.code = ""  # it moves to the other list and takes the next number there
+        return super().update(instance, validated_data)
 
 
 class MilestoneSerializer(serializers.ModelSerializer):

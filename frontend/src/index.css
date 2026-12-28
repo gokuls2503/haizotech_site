@@ -574,3 +574,10 @@ html.light .admin-aura { background: radial-gradient(circle, color-mix(in srgb, 
 .board-card { border-radius: 0.75rem; border: 1px solid var(--color-line); background: var(--color-panel); transition: border-color 0.2s ease, box-shadow 0.2s ease; }
 .board-card:hover { border-color: var(--c); box-shadow: 0 12px 26px -14px var(--c); }
 .board-card:active { rotate: 2deg; scale: 0.98; }
+
+/* ---- quotations and invoices on paper ---- */
+.paper { background: #fff; color: #334155; color-scheme: light; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+@media print {
+  @page { margin: 14mm; }
+  html, body, .admin { background: #fff !important; }
+}

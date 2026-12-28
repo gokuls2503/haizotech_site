@@ -34,7 +34,7 @@ function ResumeButton({ id, name }) {
 }
 
 export function Clients() {
-  // "Add client" in the project form sends the half-filled project along: go back to it when done
+  // "Add client" in another form sends that half-filled form along: go back to it when done
   const { state } = useLocation();
   const navigate = useNavigate();
   const backToProject = (client) => navigate(state.from, { replace: true, state: { draft: client ? { ...state.draft, client: client.id } : state.draft } });
@@ -50,14 +50,16 @@ export function Clients() {
         { name: "phone", label: "Phone", required: true },
         { name: "website", label: "Website", type: "url" },
         { name: "industry", label: "Industry" },
+        { name: "gst_number", label: "GST number", placeholder: "Printed on their invoices" },
         { name: "is_active", label: "Active", type: "bool" },
         { name: "address", label: "Address", type: "textarea", span: 2, rows: 2 },
         { name: "notes", label: "Notes", type: "textarea", span: 2 },
       ]}
       columns={[
-        { key: "company", label: "Client", render: (r) => <div><div className="font-medium text-white">{r.company || r.name}</div>{r.company && <div className="text-xs text-slate-500">{r.name}</div>}</div> },
-        { key: "email", label: "Email" },
-        { key: "industry", label: "Industry" },
+        { key: "company", label: "Company name", render: (r) => <span className="font-medium text-white">{r.company || "—"}</span> },
+        { key: "name", label: "Client name" },
+        { key: "phone", label: "Number", className: "whitespace-nowrap", render: (r) => (r.phone ? <a href={`tel:${r.phone.replace(/[^\d+]/g, "")}`} onClick={(e) => e.stopPropagation()} className="hover:text-white hover:underline">{r.phone}</a> : "—") },
+        { key: "industry", label: "Industry", render: (r) => r.industry || "—" },
         { key: "project_count", label: "Projects" },
         { key: "is_active", label: "Status", render: (r) => <Badge tone={r.is_active ? "green" : "gray"}>{r.is_active ? "Active" : "Inactive"}</Badge> },
       ]}

@@ -35,7 +35,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
     serializer_class = ProjectSerializer
     permission_classes = [ReadAnyWriteManager]
     search_fields = ["name", "code", "description", "client__name", "client__company"]
-    filterset_fields = ["status", "priority", "client", "manager"]
+    filterset_fields = ["kind", "status", "priority", "client", "manager"]
     ordering_fields = ["updated_at", "created_at", "due_date", "name", "priority"]
 
     def get_queryset(self):

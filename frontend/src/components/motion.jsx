@@ -117,20 +117,21 @@ export function Counter({ value, className }) {
   const ref = useRef(null);
   const inView = useInView(ref, { once: true });
   const reduce = useReducedMotion();
-  const match = String(value).match(/^([^\d]*)(\d+(?:\.\d+)?)(.*)$/);
+  const match = String(value).match(/^([^\d]*)(\d[\d,]*(?:\.\d+)?)(.*)$/);
+  const number = match && parseFloat(match[2].replaceAll(",", ""));
   // "0%" has nothing to count up to, so it counts down
-  const start = match && parseFloat(match[2]) === 0 && match[3].startsWith("%") ? 100 : 0;
+  const start = match && number === 0 && match[3].startsWith("%") ? 100 : 0;
   const [display, setDisplay] = useState(match && !reduce ? `${match[1]}${start}${match[3]}` : value);
 
   useEffect(() => {
     if (reduce) { setDisplay(value); return; }
     if (!inView || !match) return;
-    const target = parseFloat(match[2]);
     const decimals = match[2].includes(".") ? match[2].split(".")[1].length : 0;
-    const controls = animate(start, target, {
+    const controls = animate(start, number, {
       duration: 1.6,
       ease: [0.22, 1, 0.36, 1],
-      onUpdate: (v) => setDisplay(`${match[1]}${v.toFixed(decimals)}${match[3]}`),
+      onUpdate: (v) => setDisplay(`${match[1]}${match[2].includes(",") ? v.toLocaleString("en-IN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : v.toFixed(decimals)}${match[3]}`),
+      onComplete: () => setDisplay(value),
     });
     return () => controls.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps

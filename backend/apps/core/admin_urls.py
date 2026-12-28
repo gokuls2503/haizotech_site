@@ -3,6 +3,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from apps.accounts.views import UserViewSet
+from apps.billing import views as billing
 from apps.cms import views as cms
 from apps.crm import views as crm
 from apps.projects import views as projects
@@ -33,8 +34,15 @@ router.register("tasks", projects.TaskViewSet, basename="task")
 router.register("comments", projects.TaskCommentViewSet, basename="comment")
 router.register("time-entries", projects.TimeEntryViewSet, basename="timeentry")
 router.register("activity", projects.ActivityViewSet, basename="activity")
+# billing
+router.register("quotations", billing.QuotationViewSet, basename="quotation")
+router.register("invoices", billing.InvoiceViewSet, basename="invoice")
+router.register("payments", billing.PaymentViewSet, basename="payment")
+router.register("expenses", billing.ExpenseViewSet, basename="expense")
 
 urlpatterns = [
+    path("accounting/", billing.AccountingView.as_view(), name="accounting"),
+    path("billing-settings/", billing.BillingSettingsView.as_view(), name="billing-settings"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("settings/", cms.SiteSettingsAdminView.as_view(), name="site-settings"),
     path("content/<slug:key>/", cms.PageContentAdminView.as_view(), name="page-content"),

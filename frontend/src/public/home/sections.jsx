@@ -1,15 +1,13 @@
 import { useRef } from "react";
-import { Link } from "react-router-dom";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "framer-motion";
-import { ArrowUpRight, Quote } from "lucide-react";
-import { Counter, Marquee, Stagger, Tilt } from "../../components/motion";
+import { Quote } from "lucide-react";
+import { Counter, Marquee, Stagger } from "../../components/motion";
 import { Icon } from "../../lib/icons";
 import { useSection } from "../../lib/content";
 import { useAutoCycle } from "../../lib/useAutoCycle";
-import { useIndustries, useProducts, useSettings, useTestimonials } from "../../lib/usePublic";
+import { useIndustries, useSettings, useTestimonials } from "../../lib/usePublic";
 import { cn } from "../../lib/utils";
-import { SectionHeading, TechChips } from "../components";
-import ProductVisual from "../products/ProductVisual";
+import { SectionHeading } from "../components";
 import IndustryScene from "./IndustryScene";
 import StatDial from "./StatDial";
 
@@ -128,42 +126,6 @@ function Industries({ industries }) {
             </motion.div>
           </AnimatePresence>
         </motion.div>
-      </div>
-    </section>
-  );
-}
-
-/* -------------------------------------------------------------- products */
-export function ProductShowcase() {
-  const c = useSection("home", "products");
-  const reduce = useReducedMotion();
-  const { data: products = [] } = useProducts();
-  if (!products.length) return null;
-  return (
-    <section className="container-x mt-32">
-      <SectionHeading eyebrow={c.eyebrow} moving={c}>{c.body}</SectionHeading>
-      <div className="mt-14 grid gap-6 lg:grid-cols-2">
-        {products.map((p, i) => (
-          <motion.div key={p.id} className="min-w-0" initial={reduce ? false : "hidden"} whileInView="show" viewport={{ once: true, margin: "-80px" }}
-            variants={{ hidden: { opacity: 0, y: 80, scale: 0.92, rotate: i % 2 ? 3 : -3 }, show: { opacity: 1, y: 0, scale: 1, rotate: 0, transition: { type: "spring", stiffness: 75, damping: 16, delay: (i % 2) * 0.15, delayChildren: 0.25 + (i % 2) * 0.15, staggerChildren: 0.1 } } }}>
-            <Tilt max={4}>
-              <Link to={`/our-work/${p.slug}`} className="group block">
-                <div className="relative overflow-hidden rounded-3xl border border-line bg-panel p-8" style={{ boxShadow: `0 30px 80px -40px ${p.accent}` }}>
-                  <div className="absolute -right-24 -top-24 h-64 w-64 rounded-full blur-[80px] glow-breathe" style={{ background: p.accent }} />
-                  <div className="relative flex items-center justify-between">
-                    {p.status_label ? <span className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 text-xs text-slate-400"><span aria-hidden className="relative h-1.5 w-1.5 rounded-full" style={{ background: p.accent }}><span className="live-ping absolute inset-0 rounded-full" style={{ background: p.accent }} /></span>{p.status_label}</span> : <span />}
-                    <ArrowUpRight className="h-5 w-5 text-slate-500 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" />
-                  </div>
-                  <motion.h3 variants={rise} className="relative mt-8 text-4xl font-bold">{p.name}</motion.h3>
-                  <motion.p variants={rise} className="relative mt-2 text-lg" style={{ color: p.accent }}>{p.tagline}</motion.p>
-                  <motion.p variants={rise} className="relative mt-4 text-slate-400">{p.summary}</motion.p>
-                  <div className="mt-8 transition-transform duration-500 group-hover:scale-[1.025]"><ProductVisual product={p} interactive={false} className="aspect-[16/9] w-full rounded-xl" /></div>
-                  <TechChips animated items={p.tech} className="relative mt-6" />
-                </div>
-              </Link>
-            </Tilt>
-          </motion.div>
-        ))}
       </div>
     </section>
   );

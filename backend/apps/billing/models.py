@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -27,10 +28,10 @@ def year_start(day):
     return day.replace(year=day.year if day.month >= 4 else day.year - 1, month=4, day=1)
 
 
-def next_number(model, prefix, day):
-    """INV-2627-001: the count starts again every financial year."""
+def next_number(model, prefix, day, monthly=False):
+    """INV-2627-001: the count starts again every financial year. Monthly adds the month and restarts with it: QTNE-262712-001."""
     first = year_start(day).year
-    stem = f"{prefix}-{first % 100:02d}{(first + 1) % 100:02d}-"
+    stem = f"{prefix}-{first % 100:02d}{(first + 1) % 100:02d}{f'{day.month:02d}' if monthly else ''}-"
     used = model.objects.filter(number__startswith=stem).values_list("number", flat=True)
     return f"{stem}{max((int(n) for u in used if (n := u[len(stem):]).isdecimal()), default=0) + 1:03d}"
 
@@ -103,7 +104,10 @@ class Document(TimeStamped):
 
     def save(self, *args, **kwargs):
         save = lambda: super(Document, self).save(*args, **kwargs)  # noqa: E731
-        return save() if self.number else save_with_unique(self, "number", lambda: next_number(type(self), self.PREFIX, self.issued_on), save)
+        return save() if self.number else save_with_unique(self, "number", self.new_number, save)
+
+    def new_number(self):
+        return next_number(type(self), self.PREFIX, self.issued_on)
 
     @property
     def gst_lines(self):
@@ -122,12 +126,13 @@ class Document(TimeStamped):
 class QuotationStatus(models.TextChoices):
     DRAFT = "draft", "Draft"
     SENT = "sent", "Sent"
-    ACCEPTED = "accepted", "Accepted"
-    DECLINED = "declined", "Declined"
+    ACCEPTED = "accepted", "Won"
+    DECLINED = "declined", "Lost"
 
 
 class Quotation(Document):
-    PREFIX = "QTN"
+    """QTNN-… for a new customer, QTNE-… for an existing client."""
+
     Status = QuotationStatus
 
     status = models.CharField(max_length=12, choices=QuotationStatus.choices, default=QuotationStatus.DRAFT)
@@ -139,6 +144,9 @@ class Quotation(Document):
             at_least("quotation", "discount"), at_least("quotation", "total"),
             models.CheckConstraint(condition=Q(valid_until__gte=F("issued_on")), name="quotation_dates_in_order"),
         ]
+
+    def new_number(self):
+        return next_number(Quotation, "QTNN" if self.client.is_prospect else "QTNE", self.issued_on, monthly=True)
 
     @property
     def state(self):
@@ -207,6 +215,22 @@ class Invoice(Document):
         return "partly_paid" if self.paid else "sent"
 
 
+# what an invoice takes over from the quotation it was made from
+AGREED = ["client", "project", "items", "discount", "gst_rate", "gst_type", "subtotal", "gst_amount", "total"]
+
+
+def invoice_for(quote):
+    """The invoice of a won quotation, made as a draft the first time."""
+    invoice = Invoice.objects.filter(quotation=quote).first()
+    if invoice:
+        return invoice
+    today, details = timezone.localdate(), BillingSettings.load()
+    return Invoice.objects.create(
+        quotation=quote, issued_on=today, due_on=today + timedelta(days=details.payment_days),
+        notes=details.invoice_terms, **{f: getattr(quote, f) for f in AGREED},
+    )
+
+
 class PaymentMethod(models.TextChoices):
     BANK = "bank", "Bank transfer"
     UPI = "upi", "UPI"
@@ -270,6 +294,9 @@ class Expense(TimeStamped):
     amount = money_field(default=None, validators=[MinValueValidator(PAISA)])
     spent_on = models.DateField(default=timezone.localdate, db_index=True)
     paid_to = models.CharField(max_length=160, blank=True)
+    subscription = models.ForeignKey(
+        "crm.Subscription", null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="expenses"
+    )
     notes = models.TextField(blank=True)
 
     class Meta:

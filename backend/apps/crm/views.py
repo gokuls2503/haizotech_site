@@ -2,13 +2,12 @@ import ipaddress
 import logging
 import os
 from datetime import timedelta
-from decimal import Decimal
 
 from django.conf import settings
 from django.http import FileResponse, Http404
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Case, Count, F, ProtectedError, Value, When
+from django.db.models import Case, Count, F, ProtectedError, Sum, Value, When
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -17,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsManager
+from apps.billing.recurring import correct_last, record_due
 from apps.projects.models import Activity
 
 from .models import Client, JobApplication, Lead, Subscriber, Subscription
@@ -120,7 +120,18 @@ class ClientViewSet(viewsets.ModelViewSet):
     ordering_fields = ["name", "created_at"]
 
     def get_queryset(self):
-        return Client.objects.annotate(project_count=Count("projects")).order_by("name")
+        rows = Client.objects.annotate(project_count=Count("projects")).order_by("name")
+        if self.action == "list":  # people who only asked for a quotation are listed when asked for
+            rows = rows.filter(is_prospect=self.request.query_params.get("prospects") == "true")
+        return rows
+
+    @action(detail=True, methods=["post"])
+    def promote(self, request, pk=None):
+        """Someone who asked for a quotation becomes a client."""
+        client = self.get_object()
+        client.is_prospect = False
+        client.save(update_fields=["is_prospect", "updated_at"])
+        return Response(self.get_serializer(client).data)
 
     def destroy(self, request, *args, **kwargs):
         try:
@@ -222,6 +233,20 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         ended = Case(When(status=Subscription.Status.CANCELLED, then=Value(1)), default=Value(0))
         return Subscription.objects.select_related("client").order_by(ended, F("next_renewal").asc(nulls_last=True), "name")
 
+    @transaction.atomic
+    def perform_create(self, serializer):
+        record_due(serializer.save())
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        old = Subscription.objects.get(pk=serializer.instance.pk)
+        record_due(old)  # what was due under the old terms, before they change
+        sub = serializer.save(charged_until=old.charged_until)
+        if any(getattr(old, f) != getattr(sub, f) for f in ["cost", "cycle", "started_on", "next_renewal"]):
+            correct_last(sub)
+        else:
+            record_due(sub)
+
     @action(detail=True, methods=["post"])
     def renew(self, request, pk=None):
         """Record a renewal: moves the date on by one billing cycle."""
@@ -232,15 +257,16 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             return Response({"detail": "This subscription is cancelled. Set it to active first."}, status=status.HTTP_400_BAD_REQUEST)
         sub.next_renewal = sub.renewal_after(timezone.localdate())
         sub.save(update_fields=["next_renewal", "updated_at"])
+        record_due(sub)
         return Response(self.get_serializer(sub).data)
 
     @action(detail=False, methods=["get"])
     def summary(self, request):
-        """Totals for the top of the page. Currencies are kept apart, not converted."""
-        monthly = {}
-        for sub in Subscription.objects.filter(status=Subscription.Status.ACTIVE):
-            if sub.monthly_cost:
-                monthly[sub.currency] = monthly.get(sub.currency, Decimal(0)) + sub.monthly_cost
+        """Totals for the top of the page. Cycles and currencies are kept apart, never converted."""
+        payments = (
+            Subscription.objects.filter(status=Subscription.Status.ACTIVE, cost__gt=0).order_by()
+            .values("cycle", "currency").annotate(amount=Sum("cost"), count=Count("id")).order_by("-amount")
+        )
         due = renewals_due()
         return Response({
             "total": Subscription.objects.count(),
@@ -248,7 +274,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             "by_category": dict(
                 Subscription.objects.order_by().values_list("category").annotate(c=Count("id")).values_list("category", "c")
             ),
-            "monthly": [{"currency": c, "amount": a} for c, a in sorted(monthly.items(), key=lambda x: -x[1])],
+            "payments": list(payments),
             "due_count": due.count(),
             "overdue": due.filter(next_renewal__lt=timezone.localdate()).count(),
             "due": self.get_serializer(due[:6], many=True).data,

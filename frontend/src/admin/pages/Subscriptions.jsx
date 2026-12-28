@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { AppWindow, Building2, CalendarClock, Check, CloudCog, CreditCard, ExternalLink, Globe, LayoutGrid, Mail, Package, Pencil, RefreshCw, Sparkles, Trash2, Wallet } from "lucide-react";
+import { AppWindow, Building2, CalendarClock, CalendarDays, CalendarRange, Check, CloudCog, CreditCard, ExternalLink, Globe, LayoutGrid, Mail, Package, Pencil, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { adminApi } from "../../lib/api";
 import { cn, daysUntil, formatDate, price } from "../../lib/utils";
 import ResourcePage from "../ResourcePage";
@@ -24,7 +24,7 @@ const FIELDS = [
   { name: "name", label: "Name", required: true, placeholder: "The tool, or the domain name" },
   { name: "provider", label: "Bought from", placeholder: "Company or registrar" },
   { name: "plan", label: "Plan", placeholder: "Pro, Team, 5 seats…" },
-  { name: "cost", label: "Price", type: "number", step: "0.01" },
+  { name: "cost", label: "Price", type: "number", step: "0.01", help: "Goes into Expenses each time it is due. Prices in other currencies don't." },
   { name: "currency", label: "Currency", type: "select", options: CURRENCY },
   { name: "cycle", label: "Paid", type: "select", options: CYCLES },
   { name: "next_renewal", label: "Renews or expires on", type: "date", hidden: (v) => v.cycle === "once" },
@@ -34,7 +34,7 @@ const FIELDS = [
   { name: "payment_method", label: "Paid with", placeholder: "Company card, UPI…" },
   { name: "website", label: "Where to manage it", type: "url", placeholder: "https://" },
   { name: "client", label: "Bought for a client", type: "client" },
-  { name: "started_on", label: "Started on", type: "date" },
+  { name: "started_on", label: "Started on", type: "date", help: "Payments are counted from here, or from the day you add it" },
   { name: "notes", label: "Notes", type: "textarea", span: 2, rows: 3 },
 ];
 
@@ -49,8 +49,7 @@ function SubscriptionCard({ s, open, remove }) {
   const renew = useMutation({
     mutationFn: () => adminApi(`/subscriptions/${s.id}/renew/`, { method: "POST" }),
     onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ["admin", "subscriptions"] });
-      qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+      qc.invalidateQueries({ queryKey: ["admin"] }); // the payment goes into Expenses too
       toast(`Renewed. Next date: ${formatDate(r.next_renewal)}`);
     },
     onError: (e) => toast(e.message, "error"),
@@ -102,15 +101,23 @@ function SubscriptionCard({ s, open, remove }) {
 /** Totals, then the kinds of subscription as big filter buttons. */
 function Overview({ sum, kind, setKind }) {
   const tiles = [["", ["All", LayoutGrid, "#1e82e8"], sum.total], ...Object.entries(KINDS).map(([k, v]) => [k, v, sum.by_category[k] || 0])];
-  const [main, ...others] = sum.monthly;
+  const paid = (cycle) => {
+    const [main, ...others] = sum.payments.filter((p) => p.cycle === cycle).sort((a) => (a.currency === "INR" ? -1 : 1));
+    return {
+      value: main ? price(main.amount, main.currency) : "₹0",
+      hint: others.length ? `plus ${others.map((p) => price(p.amount, p.currency)).join(" and ")}` : main ? `${main.count} paid ${CYCLES.find(([c]) => c === cycle)[1].toLowerCase()}` : "None",
+    };
+  };
+  const rest = sum.payments.filter((p) => !["monthly", "yearly"].includes(p.cycle));
   return (
     <>
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 [&>:first-child]:col-span-2 sm:[&>:first-child]:col-span-1">
-        <StatCard icon={Wallet} label="Costs per month" tone="#8B5CF6" value={main ? price(Math.round(main.amount), main.currency) : "—"}
-          hint={others.length ? `plus ${others.map((m) => price(Math.round(m.amount), m.currency)).join(" and ")}` : "Active ones, yearly plans spread over 12 months"} />
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard icon={CalendarDays} label="Monthly payments" tone="#8B5CF6" {...paid("monthly")} />
+        <StatCard icon={CalendarRange} label="Yearly payments" tone="#1E82E8" {...paid("yearly")} delay={0.04} />
         <StatCard icon={CreditCard} label="Active" value={sum.active} hint={`${sum.total} in the list`} tone="#10B981" delay={0.07} />
         <StatCard icon={CalendarClock} label="Renewing within 30 days" value={sum.due_count} hint={sum.overdue ? `${sum.overdue} with a date that has passed` : "None overdue"} tone={sum.overdue ? "#EF4444" : "#F59E0B"} delay={0.14} />
       </div>
+      {rest.length > 0 && <p className="mb-4 text-sm text-slate-400">Also paid: {rest.map((p) => `${price(p.amount, p.currency)} ${p.cycle === "once" ? "one time" : CYCLES.find(([c]) => c === p.cycle)[1].toLowerCase()}`).join(", ")}</p>}
       <div role="group" aria-label="Type" className="rows-in mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {tiles.map(([k, [label, I, color], n]) => {
           const on = kind === k;
@@ -131,7 +138,7 @@ function Starters({ open }) {
   return (
     <div className="card rise-in p-6 text-center sm:p-10">
       <h2 className="text-xl font-bold">Add what you pay for</h2>
-      <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">Put your AI tools, domains and hosting here to see what they cost each month and when each one renews. What are you adding first?</p>
+      <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">Put your AI tools, domains and hosting here to see what they cost each month and year, and when each one renews. What are you adding first?</p>
       <div className="rows-in mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-2">
         {Object.entries(KINDS).slice(0, 4).map(([k, [label, I, color, about]]) => (
           <button key={k} type="button" onClick={() => open({ category: k, ...(k === "domain" && { cycle: "yearly" }) })} className="group flex items-center gap-3 rounded-2xl border border-line bg-white/[0.02] p-4 text-left transition duration-300 hover:-translate-y-1 hover:border-line-strong">

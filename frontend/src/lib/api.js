@@ -31,6 +31,7 @@ export class ApiError extends Error {
     if (!first) return "";
     const [field, val] = first;
     const msg = Array.isArray(val) ? val[0] : val;
+    if (msg && typeof msg === "object") return ApiError.message(msg); // the problem is inside a nested form
     return field === "non_field_errors" ? msg : `${field.replace(/_/g, " ")}: ${msg}`;
   }
 }

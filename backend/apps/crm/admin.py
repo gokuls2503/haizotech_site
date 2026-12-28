@@ -12,7 +12,8 @@ class LeadAdmin(admin.ModelAdmin):
 
 @admin.register(Client)
 class ClientAdmin(admin.ModelAdmin):
-    list_display = ["name", "company", "email", "is_active"]
+    list_display = ["name", "company", "email", "is_active", "is_prospect"]
+    list_filter = ["is_active", "is_prospect"]
     search_fields = ["name", "company", "email"]
 
 

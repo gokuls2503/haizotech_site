@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from unittest import mock
 
@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import User
-from apps.crm.models import Client
+from apps.crm.models import Client, Subscription
 
 from .models import BillingSettings, Expense, Invoice, Payment, Quotation, next_number
 
@@ -132,7 +132,7 @@ class BillingTests(APITestCase):
     def test_quotation_becomes_one_invoice(self):
         BillingSettings(payment_days=10, invoice_terms="Pay soon").save()
         q = self.call("post", "quotations", {"client": self.buyer.pk, "items": LINES, "status": "sent", "gst_rate": "18", "valid_until": str(timezone.localdate())}, 201)
-        self.assertEqual((q["number"][:4], q["state"], q["invoice_id"]), ("QTN-", "sent", None))
+        self.assertEqual((q["number"][:5], q["state"], q["invoice_id"]), ("QTNE-", "sent", None))
         inv = self.call("post", f"quotations/{q['id']}/invoice")
         self.assertEqual(self.call("post", f"quotations/{q['id']}/invoice")["id"], inv["id"])
         self.assertEqual((inv["total"], inv["state"], inv["notes"], inv["quotation_number"]), (q["total"], "draft", "Pay soon", q["number"]))
@@ -169,3 +169,130 @@ class BillingTests(APITestCase):
         self.call("patch", "billing-settings", {"gst_number": "12"}, 400)
         self.client.force_authenticate(None)
         self.assertNotIn("ACC 123", str(self.client.get("/api/public/settings/").content))
+
+    def quote(self, code=201, **extra):
+        return self.call("post", "quotations", {"items": LINES, **extra}, code)
+
+    def test_new_customers_stay_out_of_clients_until_sent_there(self):
+        self.quote(400)
+        self.assertIn("customer", self.quote(400, customer={"company": "No name"}))
+        names = lambda **p: {c["name"] for c in self.client.get("/api/admin/clients/", p).data["results"]}  # noqa: E731
+        q = self.quote(client=None, customer={"name": "Nila", "phone": "98", "gst_number": "33abcde1234f1z5"}, issued_on="2026-12-05", valid_until=None)
+        self.assertEqual((q["number"], q["client_name"], q["client_detail"]["gst_number"]), ("QTNN-262712-001", "Nila", "33ABCDE1234F1Z5"))
+        self.assertEqual((names(), names(prospects="true")), ({"A", "B"}, {"Nila"}))
+        # the same person again, with a corrected phone number
+        again = self.quote(client=q["client"], customer={"name": "Nila", "phone": "99"}, issued_on="2026-12-06")
+        self.assertEqual((again["client"], again["client_detail"]["phone"], again["number"]), (q["client"], "99", "QTNN-262712-002"))
+        self.quote(400, client=self.buyer.pk, customer={"name": "Hijack"})
+        self.call("patch", f"clients/{q['client']}", {"is_prospect": False})
+        self.assertNotIn("Nila", names())
+        self.call("post", f"clients/{q['client']}/promote")
+        self.assertIn("Nila", names())
+        self.assertEqual(self.call("get", f"quotations/{q['id']}")["number"], "QTNN-262712-001")  # already given out
+        self.assertEqual(self.quote(client=q["client"], issued_on="2026-12-07")["number"], "QTNE-262712-001")
+        self.assertEqual(self.quote(client=q["client"], issued_on="2027-01-07")["number"], "QTNE-262701-001")
+
+    def test_draft_quotation_changes_kind_of_number(self):
+        q = self.quote(client=self.buyer.pk, issued_on="2026-12-05")
+        q2 = self.call("patch", f"quotations/{q['id']}", {"client": None, "customer": {"name": "New"}, "number": q["number"]})
+        self.assertEqual((q["number"], q2["number"]), ("QTNE-262712-001", "QTNN-262712-001"))
+        self.call("delete", f"quotations/{q['id']}", code=204)
+        self.assertFalse(Client.objects.filter(name="New").exists())
+        self.assertTrue(Client.objects.filter(pk=self.buyer.pk).exists())
+
+    def test_won_quotation_is_in_invoices(self):
+        q = self.quote(customer={"name": "Nila"}, status="sent")
+        url = f"quotations/{q['id']}"
+        self.assertEqual(Invoice.objects.count(), 0)
+        won = self.call("patch", url, {"status": "accepted"})
+        inv = Invoice.objects.get()
+        self.assertEqual((won["invoice_id"], str(inv.total), inv.client_id), (inv.pk, q["total"], q["client"]))
+        self.call("patch", url, {**won, "notes": "x"})
+        self.assertEqual(Invoice.objects.count(), 1)
+        d = self.call("get", "accounting")["drafts"]
+        self.assertEqual((d["count"], d["amount"]), (1, Decimal(q["total"])))
+        # the invoice follows the quotation until it goes out
+        self.call("patch", url, {"items": [{"description": "x", "quantity": "1", "rate": "500"}]})
+        inv.refresh_from_db()
+        self.assertEqual(inv.total, 500)
+        self.assertIn(inv.number, self.call("patch", url, {"status": "declined"}, 400)["status"][0])
+        self.call("patch", f"invoices/{inv.pk}", {"status": "sent"})
+        self.call("patch", url, {"discount": "5"}, 400)
+        self.call("patch", url, {"notes": "fine"})
+        self.call("patch", f"invoices/{inv.pk}", {"status": "cancelled"})
+        self.call("patch", url, {"status": "declined"})
+        self.assertIsNotNone(self.quote(client=self.buyer.pk, status="accepted")["invoice_id"])
+
+
+class RecurringTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.boss = User.objects.create_user("boss", "boss@test.local", "x", role="manager")
+
+    def setUp(self):
+        self.client.force_authenticate(self.boss)
+
+    def on(self, day):
+        real = timezone.localdate
+        return mock.patch.object(timezone, "localdate", side_effect=lambda value=None: real(value) if value else date.fromisoformat(day))
+
+    def add(self, day, **kw):
+        noon = datetime.fromisoformat(f"{day}T12:00+05:30")
+        with self.on(day), mock.patch.object(timezone, "now", return_value=noon):
+            r = self.client.post("/api/admin/subscriptions/", {"name": "Tool", "cost": "100", "category": "ai", **kw}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data["id"]
+
+    def edit(self, day, pk, **kw):
+        with self.on(day):
+            r = self.client.patch(f"/api/admin/subscriptions/{pk}/", kw, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def seen(self, day):
+        with self.on(day):
+            rows = self.client.get("/api/admin/expenses/", {"ordering": "spent_on"}).data["results"]
+        return [(r["spent_on"], r["amount"]) for r in rows]
+
+    def test_each_payment_is_entered_once_when_due(self):
+        self.add("2026-12-28", started_on="2026-10-31")
+        self.assertEqual(self.seen("2026-12-28"), [("2026-11-30", "100.00")])
+        self.assertEqual(len(self.seen("2026-12-31")), 2)
+        self.assertEqual([d for d, _ in self.seen("2027-03-01")], ["2026-11-30", "2026-12-31", "2027-01-31", "2027-02-28"])
+        self.assertEqual(len(self.seen("2027-03-01")), 4)
+        self.assertEqual(Expense.objects.first().category, "software")
+
+    def test_yearly_is_one_full_payment(self):
+        self.add("2026-12-28", cycle="yearly", cost="4000", next_renewal="2027-06-10")
+        self.assertEqual(self.seen("2027-06-09"), [("2026-06-10", "4000.00")])
+        self.assertEqual(self.seen("2028-01-01"), [("2026-06-10", "4000.00"), ("2027-06-10", "4000.00")])
+        self.add("2026-12-28", name="Future", started_on="2028-05-01")
+        self.add("2026-12-28", name="Dollars", currency="USD")
+        self.add("2026-12-28", name="Free")
+        Subscription.objects.filter(name="Free").update(cost=None)
+        self.assertEqual(len(self.seen("2028-01-01")), 3)
+
+    def test_without_dates_it_counts_from_the_day_it_was_added(self):
+        pk = self.add("2026-12-28")
+        self.assertEqual(self.seen("2026-12-28"), [("2026-12-28", "100.00")])
+        # filling in the price and dates corrects that payment instead of adding another
+        self.edit("2026-12-29", pk, cost="150", started_on="2026-12-05", next_renewal="2027-01-05")
+        self.assertEqual(self.seen("2027-01-05"), [("2026-12-05", "150.00"), ("2027-01-05", "150.00")])
+        self.edit("2027-01-06", pk, cost="200")
+        self.assertEqual(self.seen("2027-01-06"), [("2026-12-05", "150.00"), ("2027-01-05", "200.00")])
+
+    def test_manual_renewals_count_when_marked(self):
+        pk = self.add("2026-12-28", auto_renew=False, next_renewal="2026-12-23")
+        self.assertEqual([d for d, _ in self.seen("2026-12-28")], ["2026-11-23"])
+        with self.on("2026-12-28"):
+            self.assertEqual(self.client.post(f"/api/admin/subscriptions/{pk}/renew/").data["next_renewal"], "2027-01-23")
+        self.assertEqual([d for d, _ in self.seen("2027-02-10")], ["2026-11-23", "2026-12-23"])
+
+    def test_pauses_and_deleted_expenses_are_respected(self):
+        pk = self.add("2026-12-10")
+        self.edit("2027-01-12", pk, status="paused")  # January was still due
+        self.edit("2027-04-12", pk, status="active")
+        self.assertEqual([d for d, _ in self.seen("2027-05-10")], ["2026-12-10", "2027-01-10", "2027-05-10"])
+        Expense.objects.filter(spent_on="2027-05-10").delete()
+        self.assertEqual(len(self.seen("2027-05-20")), 2)
+        self.client.delete(f"/api/admin/subscriptions/{pk}/")
+        self.assertEqual(len(self.seen("2027-07-20")), 2)

@@ -114,7 +114,7 @@ function Overview({ a }) {
           </div>
         </div>
         {view === "table" ? <ReceivedTable points={points} range={range} /> : <Received key={range} points={points} range={range} />}
-        {!sum && <p className="mt-3 text-center text-sm text-slate-500">Nothing received in this period. <Link to="/admin/billing?new=1" className="text-cyan hover:underline">Record a payment</Link></p>}
+        {!sum && <p className="mt-3 text-center text-sm text-slate-500">Nothing received in this period. <Link to="/admin/invoices" className="text-cyan hover:underline">Record a payment on an invoice</Link></p>}
       </section>
 
       <div className="mt-4 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-2">
@@ -141,7 +141,7 @@ function Overview({ a }) {
           )}
         </Block>
 
-        <Block title="Latest payments" to="/admin/billing" link="Billing" delay={0.3} className="lg:col-span-2">
+        <Block title="Latest payments" to="/admin/invoices" link="Invoices" delay={0.3} className="lg:col-span-2">
           {a.recent.length ? (
             <ul className="rows-in divide-y divide-line">
               {a.recent.map((p) => (
@@ -151,7 +151,7 @@ function Overview({ a }) {
                 </li>
               ))}
             </ul>
-          ) : <Empty icon={HandCoins} title="No payments yet">They show here once you record them under Billing.</Empty>}
+          ) : <Empty icon={HandCoins} title="No payments yet">They show here once you record them on an invoice.</Empty>}
         </Block>
       </div>
     </>
@@ -174,12 +174,12 @@ function Expenses() {
         { name: "notes", label: "Notes", type: "textarea", span: 2, rows: 2 },
       ]}
       columns={[
-        { key: "title", label: "Expense", render: (r) => <div className="min-w-0"><div className="font-medium text-white">{r.title}</div><div className="truncate text-xs text-slate-500">{r.paid_to}</div></div> },
+        { key: "title", label: "Expense", render: (r) => <div className="min-w-0"><div className="font-medium text-white">{r.title}</div><div className="truncate text-xs text-slate-500">{[r.paid_to, r.subscription && "From Subscriptions"].filter(Boolean).join(" · ")}</div></div> },
         { key: "amount", label: "Amount", className: "tabular-nums", render: (r) => price(r.amount) },
         { key: "spent_on", label: "Date", className: "whitespace-nowrap", render: (r) => formatDate(r.spent_on) },
         { key: "category", label: "Type", render: (r) => <Badge>{r.category_label}</Badge> },
       ]}
-      empty="Add what the company spends to see what is left over each month."
+      empty="Subscriptions are added here by themselves when they are due. Add anything else the company spends to see what is left over each month."
     />
   );
 }

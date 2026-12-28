@@ -13,7 +13,8 @@ from apps.accounts.permissions import IsManager
 from apps.cms.models import SiteSettings
 from apps.crm.models import add_months
 
-from .models import BillingSettings, Expense, Invoice, Payment, Quotation, year_start
+from .models import BillingSettings, Expense, Invoice, Payment, Quotation, invoice_for, year_start
+from .recurring import record_all_due
 from .serializers import (
     BillingSettingsSerializer, ExpenseSerializer, InvoiceDetailSerializer, InvoiceSerializer, PaymentSerializer, QuotationSerializer,
 )
@@ -49,17 +50,20 @@ class QuotationViewSet(MoneyViewSet):
     def invoice(self, request, pk=None):
         """Turn an agreed quotation into a draft invoice. Asking twice gives the same invoice."""
         quote = Quotation.objects.select_for_update().get(pk=self.get_object().pk)
-        invoice = Invoice.objects.filter(quotation=quote).first()
-        if not invoice:
-            today, details = timezone.localdate(), BillingSettings.load()
-            same = ["client", "project", "items", "discount", "gst_rate", "gst_type", "subtotal", "gst_amount", "total"]
-            invoice = Invoice.objects.create(
-                quotation=quote, issued_on=today, due_on=today + timedelta(days=details.payment_days),
-                notes=details.invoice_terms, **{f: getattr(quote, f) for f in same},
-            )
+        if quote.status != Quotation.Status.ACCEPTED:
             quote.status = Quotation.Status.ACCEPTED
             quote.save(update_fields=["status", "updated_at"])
-        return Response(InvoiceSerializer(invoice).data)
+        return Response(InvoiceSerializer(invoice_for(quote)).data)
+
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        """A new customer who has nothing else here goes with their quotation; no page would show them any more."""
+        quote = self.get_object()
+        client = quote.client
+        quote.delete()
+        if client.is_prospect and not (client.quotations.exists() or client.invoices.exists() or client.payments.exists()):
+            client.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class InvoiceViewSet(MoneyViewSet):
@@ -111,6 +115,10 @@ class ExpenseViewSet(MoneyViewSet):
     ordering_fields = ["spent_on", "amount"]
     queryset = Expense.objects.all()
 
+    def list(self, request, *args, **kwargs):
+        record_all_due()
+        return super().list(request, *args, **kwargs)
+
 
 class BillingSettingsView(APIView):
     permission_classes = [IsManager]
@@ -135,6 +143,7 @@ class AccountingView(APIView):
     permission_classes = [IsManager]
 
     def get(self, request):
+        record_all_due()
         today = timezone.localdate()
         week, month, year = today - timedelta(days=today.weekday()), today.replace(day=1), year_start(today)
         days = [today - timedelta(days=n) for n in range(13, -1, -1)]
@@ -158,6 +167,7 @@ class AccountingView(APIView):
         spent = Expense.objects.filter(spent_on__gte=month, spent_on__lte=today)
         owed = open_invoices.aggregate(count=Count("id"), amount=Sum(F("total") - F("paid")))
         late = Invoice.objects.overdue().aggregate(count=Count("id"), amount=Sum(F("total") - F("paid")))
+        drafts = Invoice.objects.in_state("draft").aggregate(count=Count("id"), amount=Sum("total"))
         quotes = Quotation.objects.filter(status=Quotation.Status.SENT).aggregate(count=Count("id"), amount=Sum("total"))
         return Response({
             "today": {"amount": received(today, tomorrow), "before": received(today - timedelta(days=1), today)},
@@ -176,6 +186,7 @@ class AccountingView(APIView):
             },
             "owed": {"count": owed["count"], "amount": owed["amount"] or 0},
             "overdue": {"count": late["count"], "amount": late["amount"] or 0},
+            "drafts": {"count": drafts["count"], "amount": drafts["amount"] or 0},
             "quotes": {"count": quotes["count"], "amount": quotes["amount"] or 0},
             "to_collect": InvoiceSerializer(
                 open_invoices.select_related("client", "project", "quotation").order_by(F("due_on").asc(nulls_last=True), "id")[:6], many=True

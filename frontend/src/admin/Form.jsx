@@ -10,11 +10,12 @@ import BillLines from "./BillLines";
 
 export const useUserOptions = () =>
   useQuery({ queryKey: ["admin", "users", "lookup"], queryFn: () => adminApi("/users/lookup/"), staleTime: 60_000 });
-export const useClientOptions = () =>
+/** Clients, or the people who asked for a quotation but aren't clients yet. */
+export const useClientOptions = (prospects = false, enabled = true) =>
   useQuery({
-    queryKey: ["admin", "clients", "options"],
-    queryFn: () => adminApi("/clients/", { params: { page_size: 500 } }).then((r) => r.results),
-    staleTime: 60_000,
+    queryKey: ["admin", "clients", prospects ? "prospects" : "options"],
+    queryFn: () => adminApi("/clients/", { params: { page_size: 500, ...(prospects && { prospects: true }) } }).then((r) => r.results),
+    staleTime: 60_000, enabled,
   });
 
 function ListInput({ value = [], onChange, placeholder }) {
@@ -212,15 +213,44 @@ function UserSelect({ value, onChange, multiple, required }) {
   );
 }
 
-function ClientSelect({ value, onChange, required, onAdd }) {
+/** `prospects` also lists new customers; `newCustomer` adds or corrects one in the same form (see CustomerInput). */
+function ClientSelect({ value, onChange, required, onAdd, prospects, newCustomer }) {
   const { data = [] } = useClientOptions();
+  const { data: people = [] } = useClientOptions(true, !!prospects);
+  const option = (c) => <option key={c.id} value={c.id}>{c.company ? `${c.company} (${c.name})` : c.name}</option>;
+  const person = newCustomer && people.find((c) => c.id === value);
+  const button = "btn-ghost shrink-0 px-3 py-2 text-sm";
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <select className="input min-w-0 flex-1" required={required} value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
         <option value="">{required ? "Choose a client" : "— None —"}</option>
-        {data.map((c) => <option key={c.id} value={c.id}>{c.company ? `${c.company} (${c.name})` : c.name}</option>)}
+        {people.length ? <><optgroup label="Clients">{data.map(option)}</optgroup><optgroup label="New customers">{people.map(option)}</optgroup></> : data.map(option)}
       </select>
+      {person && <button type="button" onClick={() => onChange(value, { customer: person })} className={button}>Edit details</button>}
+      {newCustomer && <button type="button" onClick={() => onChange(null, { customer: {} })} className={button}><Plus className="h-4 w-4" /> New customer</button>}
       {onAdd && <button type="button" onClick={onAdd} className="btn-ghost shrink-0 px-3 py-2 text-sm"><Plus className="h-4 w-4" /> Add client</button>}
+    </div>
+  );
+}
+
+const CUSTOMER = [
+  { name: "name", label: "Name", required: true },
+  { name: "company", label: "Company" },
+  { name: "phone", label: "Phone", required: true },
+  { name: "email", label: "Email", type: "email" },
+  { name: "address", label: "Address", type: "textarea", span: 2, rows: 2 },
+  { name: "gst_number", label: "GST number" },
+];
+
+/** Someone who isn't a client yet, typed in with their quotation. */
+function CustomerInput({ value, onChange, errors }) {
+  return (
+    <div className="rounded-xl border border-line-strong bg-white/[0.03] p-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p className="text-xs text-slate-400">Stays out of the Clients page until you send them there.</p>
+        <button type="button" onClick={() => onChange(null)} className="min-h-9 text-sm text-cyan hover:underline">{value.id ? "Keep as it was" : "Choose from the list instead"}</button>
+      </div>
+      <FormFields fields={CUSTOMER} values={value} setValues={(fn) => onChange(fn(value))} errors={errors} />
     </div>
   );
 }
@@ -289,7 +319,10 @@ export function Field({ field, value, onChange, error }) {
       control = <UserSelect value={value} onChange={onChange} multiple />;
       break;
     case "client":
-      control = <ClientSelect value={value} onChange={onChange} required={field.required} onAdd={field.onAdd} />;
+      control = <ClientSelect value={value} onChange={onChange} required={field.required} onAdd={field.onAdd} prospects={field.prospects} newCustomer={field.newCustomer} />;
+      break;
+    case "customer":
+      control = <CustomerInput value={value} onChange={onChange} errors={error} />;
       break;
     case "number":
       control = <input type="number" onFocus={(e) => e.target.select()} step={field.step || "any"} className="input" required={field.required} min={field.min} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)} placeholder={placeholder} />;
@@ -308,7 +341,7 @@ export function Field({ field, value, onChange, error }) {
       <label className="label">{field.label}{field.required && " *"}</label>
       {control}
       {field.help && <p className="mt-1 text-xs text-slate-500">{field.help}</p>}
-      {error && <p className="mt-1 text-xs text-rose">{[].concat(error)[0]}</p>}
+      {error && type !== "customer" && <p className="mt-1 text-xs text-rose">{[].concat(error)[0]}</p>}
     </div>
   );
 }
@@ -318,7 +351,7 @@ export function FormFields({ fields, values, setValues, errors = {} }) {
   return (
     <div className="form-in grid gap-4 sm:grid-cols-2">
       {fields.filter((f) => !f.hidden?.(values)).map((f) => (
-        <Field key={f.name} field={f} value={values[f.name]} error={errors[f.name]} onChange={(v) => setValues((s) => ({ ...s, [f.name]: v, ...f.also?.(v, s) }))} />
+        <Field key={f.name} field={f} value={values[f.name]} error={errors[f.name]} onChange={(v, more) => setValues((s) => ({ ...s, [f.name]: v, ...f.also?.(v, s), ...more }))} />
       ))}
     </div>
   );

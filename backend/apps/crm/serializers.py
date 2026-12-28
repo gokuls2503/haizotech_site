@@ -25,6 +25,7 @@ class ClientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Client
         fields = "__all__"
+        read_only_fields = ["is_prospect"]
 
     def validate_gst_number(self, value):
         return value.upper()
@@ -102,7 +103,6 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     client_name = ClientNameField()
     category_label = serializers.CharField(source="get_category_display", read_only=True)
     cycle_label = serializers.CharField(source="get_cycle_display", read_only=True)
-    monthly_cost = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
 
     class Meta:
         model = Subscription

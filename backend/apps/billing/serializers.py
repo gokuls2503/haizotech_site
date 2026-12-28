@@ -3,9 +3,10 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.crm.serializers import ClientNameField
+from apps.crm.models import Client
+from apps.crm.serializers import ClientNameField, ClientSerializer
 
-from .models import BillingSettings, Expense, Invoice, Payment, Quotation, totals
+from .models import AGREED, BillingSettings, Expense, Invoice, Payment, Quotation, invoice_for, totals
 
 LIMIT = Decimal("9999999999.99")  # the largest amount the database columns hold
 
@@ -36,7 +37,7 @@ class DocumentSerializer(serializers.ModelSerializer):
     END_LABEL = ""
 
     def get_client_detail(self, obj):
-        return {f: getattr(obj.client, f) for f in ["name", "company", "email", "phone", "address", "gst_number"]}
+        return {f: getattr(obj.client, f) for f in ["name", "company", "email", "phone", "address", "gst_number", "is_prospect"]}
 
     def validate_items(self, value):
         if not isinstance(value, list) or not value:
@@ -71,7 +72,15 @@ class DocumentSerializer(serializers.ModelSerializer):
         return {**attrs, **sums}
 
 
+class NewCustomerSerializer(ClientSerializer):
+    class Meta:
+        model = Client
+        fields = ["name", "company", "phone", "email", "address", "gst_number"]
+
+
 class QuotationSerializer(DocumentSerializer):
+    # someone who isn't a client yet: added with the quotation, or corrected when `client` is such a person already
+    customer = NewCustomerSerializer(write_only=True, required=False, allow_null=True)
     invoice_id = serializers.SerializerMethodField()
     invoice_number = serializers.CharField(source="invoice.number", read_only=True, default=None)
 
@@ -80,6 +89,48 @@ class QuotationSerializer(DocumentSerializer):
     class Meta:
         model = Quotation
         fields = "__all__"
+        extra_kwargs = {"client": {"required": False, "allow_null": True}}
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        client, quote = self.value(attrs, "client"), self.instance
+        if attrs.get("customer"):
+            if client and not client.is_prospect:
+                raise serializers.ValidationError({"client": "This is already a client. Change their details on the Clients page."})
+        elif not client:
+            raise serializers.ValidationError({"client": "Choose a client or add a new customer."})
+        self.changed = bool(quote) and any(self.value(attrs, f) != getattr(quote, f) for f in AGREED)
+        invoice = quote and Invoice.objects.filter(quotation=quote).exclude(status=Invoice.Status.CANCELLED).first()
+        if invoice and self.value(attrs, "status") != Quotation.Status.ACCEPTED:
+            raise serializers.ValidationError({"status": f"Invoice {invoice.number} was made from this quotation. Delete or cancel it first."})
+        if invoice and self.changed and invoice.status != Invoice.Status.DRAFT:
+            raise serializers.ValidationError({"items": f"Invoice {invoice.number} is already sent with these amounts. Change the invoice instead."})
+        return attrs
+
+    def save(self, **kwargs):
+        data, old = self.validated_data, self.instance
+        customer = data.pop("customer", None)
+        client = self.value(data, "client")
+        if customer:
+            client = client or Client(is_prospect=True)
+            for name, value in customer.items():
+                setattr(client, name, value)
+            client.save()
+            data["client"] = client
+        was = old.status if old else None
+        if was == Quotation.Status.DRAFT and client.is_prospect != old.client.is_prospect and data.get("number", old.number) == old.number:
+            data["number"] = ""  # nobody has seen it yet, so it gets the right kind of number
+        quote = super().save(**kwargs)
+        if quote.status == Quotation.Status.ACCEPTED:
+            if was != quote.status:
+                invoice_for(quote)
+            elif self.changed:
+                invoice = Invoice.objects.filter(quotation=quote, status=Invoice.Status.DRAFT).first()
+                if invoice:
+                    for name in AGREED:
+                        setattr(invoice, name, getattr(quote, name))
+                    invoice.save()
+        return quote
 
     def get_invoice_id(self, obj):
         return obj.invoice.pk if hasattr(obj, "invoice") else None
@@ -158,6 +209,7 @@ class ExpenseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Expense
         fields = "__all__"
+        read_only_fields = ["subscription"]
 
     def validate_spent_on(self, value):
         if value > timezone.localdate():

@@ -35,7 +35,7 @@ class SubscriptionTests(APITestCase):
         c = Client.objects.create(name="A", company="Acme")
         r = self.client.post(URL, {"name": "example.com", "category": "domain", "cycle": "yearly", "cost": "900", "client": c.id}, format="json")
         self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual((r.data["client_name"], r.data["monthly_cost"], r.data["category_label"]), ("Acme", "75.00", "Domains"))
+        self.assertEqual((r.data["client_name"], r.data["category_label"]), ("Acme", "Domains"))
         self.make(category="ai")
         self.assertEqual(self.client.get(URL, {"category": "domain"}).data["count"], 1)
         self.assertEqual(self.client.get(URL, {"search": "acme"}).data["count"], 1)
@@ -68,7 +68,9 @@ class SubscriptionTests(APITestCase):
         self.make(cycle="once", next_renewal=today)
         Subscriber.objects.create(email="a@b.com")
         d = self.client.get(f"{URL}summary/").data
-        self.assertEqual(d["monthly"], [{"currency": "INR", "amount": Decimal("1300.00")}, {"currency": "USD", "amount": Decimal("20.00")}])
+        self.assertEqual({(p["cycle"], p["currency"]): (p["amount"], p["count"]) for p in d["payments"]}, {
+            ("monthly", "INR"): (1200, 1), ("monthly", "USD"): (20, 1), ("yearly", "INR"): (1200, 1), ("once", "INR"): (1200, 1),
+        })
         self.assertEqual((d["total"], d["active"], d["due_count"], d["overdue"], d["subscribers"]), (5, 4, 2, 1, 1))
         self.assertEqual(d["by_category"], {"ai": 2, "domain": 1, "other": 2})
         dash = self.client.get("/api/admin/dashboard/").data

@@ -150,8 +150,9 @@ export const STATUS_TONES = {
   // quotations and invoices
   sent: "blue", accepted: "green", declined: "gray", expired: "amber", paid: "green", partly_paid: "violet", overdue: "red",
 };
+const STATUS_NAMES = { accepted: "won", declined: "lost" };
 export function StatusBadge({ value, label }) {
-  return <Badge tone={STATUS_TONES[value] || "gray"}>{label || String(value).replace(/_/g, " ")}</Badge>;
+  return <Badge tone={STATUS_TONES[value] || "gray"}>{label || STATUS_NAMES[value] || String(value).replace(/_/g, " ")}</Badge>;
 }
 
 export const PRIORITY = { 1: ["Low", "gray"], 2: ["Medium", "blue"], 3: ["High", "amber"], 4: ["Urgent", "red"] };

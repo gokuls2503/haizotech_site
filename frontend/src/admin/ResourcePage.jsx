@@ -27,6 +27,7 @@ export function useDebounced(value, ms = 300) {
  * embedded: part of another page, so it has no banner of its own
  * emptyContent: (open) => element shown when there are no records at all
  *
+ * intro:   element between the banner and the list
  * onOpen:  (row) => called when a row is clicked, instead of opening its form
  * formExtra: (values) => element under the form
  * drafts:  "Add client" in the form goes to the Clients page and back without losing what was typed;
@@ -39,7 +40,7 @@ export function useDebounced(value, ms = 300) {
 export default function ResourcePage({
   title, subtitle, endpoint, fields, filters = [], defaults = {}, canCreate = true, canDelete = true,
   canEdit = true, rowTitle = (r) => r.title || r.name, ordering, extraActions, drawerExtra, toPayload = (v) => v, onDone,
-  embedded, card, onOpen, formExtra, drafts, columns = [], fixed, empty, emptyContent,
+  embedded, card, intro, onOpen, formExtra, drafts, columns = [], fixed, empty, emptyContent,
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -86,7 +87,7 @@ export default function ResourcePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
   const addClient = () => navigate("/admin/clients?new=1", { state: { draft: values, from: pathname } });
-  const formFields = drafts ? fields.map((f) => (f.type === "client" ? { ...f, onAdd: addClient } : f)) : fields;
+  const formFields = drafts ? fields.map((f) => (f.type === "client" && !f.newCustomer ? { ...f, onAdd: addClient } : f)) : fields;
   const click = (r) => (onOpen ? onOpen(r) : canEdit && open(r));
   const close = () => setEditing(null);
   const cancel = () => { close(); onDone?.(null); };
@@ -144,6 +145,7 @@ export default function ResourcePage({
           {create}
         </PageTitle>
       )}
+      {intro}
 
       {!(emptyContent && !filtered) && <div className="mb-4 flex flex-wrap gap-2">
         <div className="group relative min-w-[220px] flex-1">

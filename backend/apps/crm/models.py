@@ -1,5 +1,4 @@
 import calendar
-from decimal import Decimal
 
 from django.conf import settings
 from django.core.files.storage import FileSystemStorage
@@ -36,6 +35,9 @@ class Client(TimeStamped):
     gst_number = models.CharField(max_length=15, blank=True, validators=[gst_validator])
     notes = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
+    is_prospect = models.BooleanField(
+        default=False, help_text="Asked for a quotation but isn't a client yet, so the Clients page leaves them out"
+    )
 
     class Meta:
         ordering = ["name"]
@@ -221,6 +223,7 @@ class Subscription(TimeStamped):
     website = models.URLField(blank=True)
     client = models.ForeignKey(Client, null=True, blank=True, on_delete=models.SET_NULL, related_name="subscriptions")
     notes = models.TextField(blank=True)
+    charged_until = models.DateField(null=True, editable=False, help_text="Payments up to this day are already in Expenses")
 
     class Meta:
         ordering = [models.F("next_renewal").asc(nulls_last=True), "name"]
@@ -232,12 +235,6 @@ class Subscription(TimeStamped):
 
     def __str__(self):
         return self.name
-
-    @property
-    def monthly_cost(self):
-        """The price spread over its cycle, so monthly and yearly plans can be compared."""
-        months = self.CYCLE_MONTHS.get(self.cycle)
-        return (self.cost / months).quantize(Decimal("0.01")) if months and self.cost is not None else None
 
     def renewal_after(self, today):
         """The first renewal date after today, keeping the current rhythm."""

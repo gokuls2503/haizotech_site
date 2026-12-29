@@ -321,6 +321,9 @@ export function Field({ field, value, onChange, error }) {
     case "client":
       control = <ClientSelect value={value} onChange={onChange} required={field.required} onAdd={field.onAdd} prospects={field.prospects} newCustomer={field.newCustomer} />;
       break;
+    case "custom":
+      control = <field.Input value={value} onChange={onChange} />;
+      break;
     case "customer":
       control = <CustomerInput value={value} onChange={onChange} errors={error} />;
       break;

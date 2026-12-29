@@ -1,8 +1,8 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, Min, Sum
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -13,11 +13,16 @@ from apps.accounts.permissions import IsManager
 from apps.cms.models import SiteSettings
 from apps.crm.models import add_months
 
-from .models import BillingSettings, Expense, Invoice, Payment, Quotation, invoice_for, year_start
+from .models import BankAccount, BankTransaction, BillingSettings, Expense, Invoice, Payment, Quotation, Receivable, invoice_for, year_start
+from .outstanding import outstanding
 from .recurring import record_all_due
 from .serializers import (
-    BillingSettingsSerializer, ExpenseSerializer, InvoiceDetailSerializer, InvoiceSerializer, PaymentSerializer, QuotationSerializer,
+    BankAccountSerializer, BankTransactionSerializer, BillingSettingsSerializer, ExpenseSerializer, InvoiceDetailSerializer,
+    InvoiceSerializer, PaymentSerializer, QuotationSerializer, ReceivableSerializer,
 )
+
+
+SALES_START = date(2026, 8, 1)  # the monthly chart begins here, or earlier once older income is entered
 
 
 def refuse(message):
@@ -94,10 +99,15 @@ class InvoiceViewSet(MoneyViewSet):
 
 class PaymentViewSet(MoneyViewSet):
     serializer_class = PaymentSerializer
-    search_fields = ["number", "reference", "invoice__number", "client__name", "client__company"]
-    filterset_fields = ["method", "client", "invoice"]
+    search_fields = ["number", "reference", "notes", "source", "project__name", "invoice__number", "client__name", "client__company"]
+    filterset_fields = ["method", "client", "invoice", "project", "account"]
     ordering_fields = ["paid_on", "amount"]
-    queryset = Payment.objects.select_related("client", "invoice")
+    queryset = Payment.objects.select_related("client", "invoice", "project", "account")
+
+    @action(detail=False)
+    def sources(self, request):
+        """Sources typed in before, to choose again. One that no income uses any more is gone by itself."""
+        return Response(list(Payment.objects.exclude(source="").order_by("source").values_list("source", flat=True).distinct()))
 
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
@@ -113,11 +123,51 @@ class ExpenseViewSet(MoneyViewSet):
     search_fields = ["title", "paid_to", "notes"]
     filterset_fields = ["category"]
     ordering_fields = ["spent_on", "amount"]
-    queryset = Expense.objects.all()
+    queryset = Expense.objects.select_related("account")
 
     def list(self, request, *args, **kwargs):
         record_all_due()
         return super().list(request, *args, **kwargs)
+
+
+class ReceivableViewSet(MoneyViewSet):
+    """Amounts to collect entered by hand. Payments received for one stay in Income when it is deleted."""
+
+    serializer_class = ReceivableSerializer
+    queryset = Receivable.objects.select_related("client")
+
+
+class OutstandingView(APIView):
+    permission_classes = [IsManager]
+
+    def get(self, request):
+        return Response(outstanding())
+
+
+class BankAccountViewSet(MoneyViewSet):
+    """Deleting an account takes its transactions along; income and expenses stay where they are."""
+
+    serializer_class = BankAccountSerializer
+    queryset = BankAccount.objects.all()
+
+
+class BankTransactionViewSet(MoneyViewSet):
+    serializer_class = BankTransactionSerializer
+    search_fields = [
+        "title", "reference", "notes", "expense__title", "payment__source", "payment__project__name", "payment__client__name", "payment__client__company",
+    ]
+    filterset_fields = ["account", "direction"]
+    ordering_fields = ["date", "amount"]
+    queryset = BankTransaction.objects.select_related("payment__client", "payment__project", "expense")
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        """Income and expenses only leave the account; they are deleted on their own tabs."""
+        record = instance.payment or instance.expense
+        if not record:
+            return instance.delete()
+        record.account = None
+        record.save()
 
 
 class BillingSettingsView(APIView):
@@ -148,11 +198,12 @@ class AccountingView(APIView):
         week, month, year = today - timedelta(days=today.weekday()), today.replace(day=1), year_start(today)
         days = [today - timedelta(days=n) for n in range(13, -1, -1)]
         weeks = [week - timedelta(weeks=n) for n in range(11, -1, -1)]
-        months = [add_months(month, -n) for n in range(11, -1, -1)]
         last_month = add_months(month, -1)
+        first = min(Payment.objects.aggregate(d=Min("paid_on"))["d"] or month, SALES_START).replace(day=1)
+        months = [m for n in range(11, -1, -1) if (m := add_months(month, -n)) >= first or n == 0]
 
         by_day = dict(
-            Payment.objects.filter(paid_on__gte=min(months[0], weeks[0])).order_by()
+            Payment.objects.filter(paid_on__gte=min(months[0], weeks[0], last_month, year)).order_by()
             .values_list("paid_on").annotate(s=Sum("amount"))
         )
 
@@ -188,8 +239,5 @@ class AccountingView(APIView):
             "overdue": {"count": late["count"], "amount": late["amount"] or 0},
             "drafts": {"count": drafts["count"], "amount": drafts["amount"] or 0},
             "quotes": {"count": quotes["count"], "amount": quotes["amount"] or 0},
-            "to_collect": InvoiceSerializer(
-                open_invoices.select_related("client", "project", "quotation").order_by(F("due_on").asc(nulls_last=True), "id")[:6], many=True
-            ).data,
-            "recent": PaymentSerializer(Payment.objects.select_related("client", "invoice")[:6], many=True).data,
+            "recent": PaymentSerializer(PaymentViewSet.queryset.all()[:6], many=True).data,
         })

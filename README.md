@@ -40,7 +40,7 @@ The content is edited from the admin (see **Website content** below).
   30 days). Blog email subscribers are a tab on the same page.
 - **Accounting** (managers and admins)
   - **Accounting** — money received today, this week, this month and this financial year (April to March), a
-    daily/weekly/monthly chart, expenses, what is left over, and unpaid invoices. Money counts on the day it was received.
+    daily/weekly/monthly chart (from August 2026), expenses, what is left over, and unpaid invoices. Money counts on the day it was received.
   - **Quotations** and **Invoices** — lines, discount, GST (CGST + SGST or IGST) and automatic numbers
     (`INV-2627-001`, restarting each April; `QTNN-262712-001` for a new customer and `QTNE-262712-001` for an existing
     client, with the month and restarting each month). Someone who isn't a client yet can be quoted and stays out of the
@@ -48,6 +48,13 @@ The content is edited from the admin (see **Website content** below).
     which follows the quotation until it is sent. Both print or save as PDF. Paid, partly paid and overdue follow from the payments and the due date.
     Payments are recorded on the invoice. The bank details, GST number and usual terms printed on the documents are
     behind "Bank and GST details" on both pages and never part of the public API.
+  - **Outstanding** (a tab of Accounting) — what clients have to pay, with the total, what is received, what is pending and
+    the due date: budgets of client projects, invoices without such a project, and amounts typed in
+    (`apps/billing/outstanding.py`). A project's invoices and payments count towards its budget, never on top of it.
+  - **Income** (a tab of Accounting) — every invoice payment, plus money typed in for a project, a client or any other
+    source. A project that isn't listed yet can be created in the same form. Deleting a project keeps its income.
+  - **Bank account** (a tab of Accounting) — one or more accounts with a balance. Income and expenses that name an account
+    show up in its transactions; other movements, such as transfers, are typed in and count as neither.
   - **Expenses** (a tab of Accounting) — typed in, plus every rupee payment of an active subscription on the day it is
     due (`apps/billing/recurring.py`, run when the page is opened or a subscription is saved).
 - **Website content**
@@ -244,7 +251,7 @@ and back up `backend/media/` together with the database.
 | `/api/admin/{projects,milestones,tasks,comments,time-entries,activity}/` | JWT | project management |
 | `POST /api/admin/tasks/reorder/` | JWT | Kanban moves |
 | `/api/admin/{leads,clients,applications,subscribers,subscriptions}/` | Manager | CRM |
-| `/api/admin/{quotations,invoices,payments,expenses}/`, `/api/admin/{accounting,billing-settings}/` | Manager | accounting |
+| `/api/admin/{quotations,invoices,payments,receivables,expenses,bank-accounts,bank-transactions}/`, `/api/admin/{accounting,outstanding,billing-settings}/` | Manager | accounting |
 | `POST /api/admin/quotations/<id>/invoice/` | Manager | turn a quotation into an invoice |
 | `POST /api/admin/clients/<id>/promote/` | Manager | make a new customer a client |
 | `/api/admin/{services,products,industries,posts,jobs,testimonials}/` | Manager | content |

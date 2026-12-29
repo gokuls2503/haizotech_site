@@ -1,16 +1,16 @@
 import { useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowLeft, CalendarDays, Clock, ExternalLink, GitBranch, Globe, MessageSquare, Pencil, Plus, Wallet,
+  ArrowLeft, CalendarDays, Clock, ExternalLink, GitBranch, Globe, MessageSquare, Pencil, Plus, Trash2, Wallet,
 } from "lucide-react";
 import { adminApi } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { cn, daysUntil, formatDate, money } from "../../lib/utils";
 import { PROJECT_STATUS, TASK_STATUS } from "../projectFields";
 import TaskDrawer from "../TaskDrawer";
-import { ProjectForm, useProjectDraft } from "./Projects";
+import { DeleteProject, ProjectForm, useProjectDraft } from "./Projects";
 import { Avatar, Badge, Button, Empty, PriorityBadge, Ring, Spinner, StatusBadge, Tabs, useToast } from "../ui";
 
 const COL_COLORS = { todo: "#64748B", in_progress: "#1E82E8", review: "#F59E0B", done: "#10B981" };
@@ -156,6 +156,8 @@ export default function ProjectDetail() {
   const [tab, setTab] = useState("board");
   const [editing, setEditing] = useState(!!useProjectDraft());
   const [newTask, setNewTask] = useState(false);
+  const [deleting, setDeleting] = useState(null);
+  const navigate = useNavigate();
 
   const { data: project, isLoading, isError } = useQuery({ queryKey: ["admin", "projects", Number(id)], queryFn: () => adminApi(`/projects/${id}/`) });
   const { data: taskData } = useQuery({
@@ -196,13 +198,14 @@ export default function ProjectDetail() {
             <h1 className="mt-1 text-2xl font-bold">{project.name}</h1>
             <p className="text-sm text-slate-400">{project.kind === "product" ? "Our product" : project.client_name || "No client yet"}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {canEdit ? (
               <select className="input w-auto" value={project.status} onChange={(e) => setStatus.mutate(e.target.value)} aria-label="Project status">
                 {PROJECT_STATUS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             ) : <StatusBadge value={project.status} label={project.status_label} />}
             {canEdit && <Button variant="ghost" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Edit</Button>}
+            {canEdit && <Button variant="danger" onClick={() => setDeleting(project)}><Trash2 className="h-4 w-4" /> Delete</Button>}
           </div>
         </div>
         {project.description && <p className="relative mt-4 max-w-3xl text-sm text-slate-400">{project.description}</p>}
@@ -237,6 +240,7 @@ export default function ProjectDetail() {
       <TaskDrawer open={!!openTask} task={openTask} onClose={closeTask} projectId={project.id} />
       <TaskDrawer open={newTask} task={null} onClose={() => setNewTask(false)} projectId={project.id} />
       <ProjectForm open={editing} onClose={() => setEditing(false)} project={project} />
+      <DeleteProject project={deleting} onClose={() => setDeleting(null)} onDeleted={() => navigate("/admin/projects", { replace: true })} />
     </div>
   );
 }

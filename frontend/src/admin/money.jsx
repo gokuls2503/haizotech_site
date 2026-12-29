@@ -1,19 +1,27 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { adminApi } from "../lib/api";
-import { cn, daysUntil, formatDate, isoDay, price } from "../lib/utils";
+import { daysUntil, formatDate, isoDay, price } from "../lib/utils";
 import { FormFields } from "./Form";
 import { Button, Drawer, Empty, RowsLoading, useToast } from "./ui";
 
 export const useAccounting = () => useQuery({ queryKey: ["admin", "accounting"], queryFn: () => adminApi("/accounting/") });
 export const useBillingSettings = () => useQuery({ queryKey: ["admin", "billing-settings"], queryFn: () => adminApi("/billing-settings/"), staleTime: 60_000 });
 
+export const useBankAccounts = () =>
+  useQuery({ queryKey: ["admin", "bank-accounts"], queryFn: () => adminApi("/bank-accounts/", { params: { page_size: 500 } }).then((r) => r.results), staleTime: 60_000 });
+
 export const METHODS = [["bank", "Bank transfer"], ["upi", "UPI"], ["cash", "Cash"], ["card", "Card"], ["cheque", "Cheque"], ["other", "Other"]];
 
-/** A form in a drawer that saves to one address. */
-function SaveDrawer({ open, onClose, title, intro, fields, start, path, method, saved }) {
+/** The bank account money went into or came out of. Left out while there are no accounts. */
+export function useAccountField(label) {
+  const { data = [] } = useBankAccounts();
+  return useMemo(() => (data.length ? [{ name: "account", label, type: "select", numeric: true, allowEmpty: true, options: data.map((a) => [a.id, a.name]), help: "Also puts it in that account's transactions" }] : []), [data, label]);
+}
+
+/** A form in a drawer that saves to one address, or with `send(values)`. */
+export function SaveDrawer({ open, onClose, title, intro, fields, start, path, method, saved, toPayload = (v) => v, send }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [values, setValues] = useState(null);
@@ -21,13 +29,14 @@ function SaveDrawer({ open, onClose, title, intro, fields, start, path, method, 
   useEffect(() => { if (open) { setValues(null); setErrors({}); } }, [open]);
   const now = values || start;
   const save = useMutation({
-    mutationFn: (body) => adminApi(path, { method, body }),
+    mutationFn: (body) => (send ? send(body) : adminApi(path, { method, body })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin"] }); toast(saved); onClose(); },
     onError: (e) => { setErrors(e.data || {}); toast(e.message, "error"); },
   });
   const submit = (e) => {
     e.preventDefault();
-    save.mutate({ ...(method === "POST" && start), ...Object.fromEntries(fields.map((f) => [f.name, now[f.name] ?? (f.type === "number" ? 0 : "")])) });
+    const typed = Object.fromEntries(fields.map((f) => [f.name, now[f.name] ?? (f.type === "number" ? 0 : f.type === "select" || f.type === "custom" ? null : "")]));
+    save.mutate(toPayload({ ...(method === "POST" && start), ...typed }, now));
   };
   return (
     <Drawer open={open} onClose={onClose} title={title} width="max-w-2xl"
@@ -48,8 +57,9 @@ const PAYMENT = [
 
 /** Record money received for an invoice. Open while `invoice` is set. */
 export function PayDrawer({ invoice, onClose }) {
+  const account = useAccountField("Received in");
   return (
-    <SaveDrawer open={!!invoice} onClose={onClose} title={`Payment for ${invoice?.number}`} fields={PAYMENT} path="/payments/" method="POST" saved="Payment recorded"
+    <SaveDrawer open={!!invoice} onClose={onClose} title={`Payment for ${invoice?.number}`} fields={[...PAYMENT, ...account]} path="/payments/" method="POST" saved="Payment recorded"
       intro={invoice && `${invoice.client_name} has ${price(invoice.balance)} left to pay.`}
       start={invoice && { invoice: invoice.id, amount: invoice.balance, paid_on: isoDay(), method: "bank" }} />
   );
@@ -91,29 +101,6 @@ export const whenDue = (date) => {
   const days = daysUntil(date);
   return days < 0 ? `${-days} ${days === -1 ? "day" : "days"} late` : days === 0 ? "Due today" : `Due ${formatDate(date, { day: "numeric", month: "short" })}`;
 };
-
-/** Unpaid invoices, the most urgent first. */
-export function ToCollect({ invoices }) {
-  const [paying, setPaying] = useState(null);
-  if (!invoices.length) return <Empty icon={CheckCircle2} title="Nothing to collect">Every invoice you sent is paid.</Empty>;
-  return (
-    <>
-      <ul className="rows-in divide-y divide-line">
-        {invoices.map((i) => (
-          <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
-            <Link to={`/admin/invoices/${i.id}`} className="group min-w-0 flex-1 basis-40">
-              <span className="block truncate text-sm font-medium text-white group-hover:underline">{i.client_name}</span>
-              <span className="block truncate text-xs text-slate-500">{i.number} · <span className={cn(i.state === "overdue" && "text-rose")}>{whenDue(i.due_on)}</span></span>
-            </Link>
-            <span className="text-sm font-semibold tabular-nums text-white">{price(i.balance)}</span>
-            <Button size="sm" variant="ghost" className="min-h-9" onClick={() => setPaying(i)}>Record payment</Button>
-          </li>
-        ))}
-      </ul>
-      <PayDrawer invoice={paying} onClose={() => setPaying(null)} />
-    </>
-  );
-}
 
 export function LoadFailed({ retry }) {
   return <Empty title="This couldn't be loaded"><Button className="mt-3" variant="ghost" onClick={retry}>Try again</Button></Empty>;

@@ -7,9 +7,11 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import User
+from apps.cms.models import CaseStudy
 from apps.crm.models import Client, Subscription
+from apps.projects.models import Project
 
-from .models import BillingSettings, Expense, Invoice, Payment, Quotation, next_number
+from .models import BankTransaction, BillingSettings, Expense, Invoice, Payment, Quotation, next_number
 
 LINES = [{"description": "Website", "quantity": "1", "rate": "10000"}, {"description": "Support", "quantity": "2.5", "rate": "199.99"}]
 
@@ -38,7 +40,7 @@ class BillingTests(APITestCase):
 
     def test_only_managers(self):
         self.client.force_authenticate(self.member)
-        for url in ["accounting", "billing-settings", "quotations", "invoices", "payments", "expenses"]:
+        for url in ["accounting", "billing-settings", "quotations", "invoices", "payments", "expenses", "bank-accounts", "bank-transactions", "receivables", "outstanding"]:
             self.call("get", url, code=403)
         self.client.force_authenticate(None)
         self.call("get", "accounting", code=401)
@@ -115,7 +117,7 @@ class BillingTests(APITestCase):
         self.pay(draft, "1", 400, paid_on=str(timezone.localdate() + timedelta(days=1)))
         self.call("post", "payments", {"amount": "5"}, 400)
         advance = self.call("post", "payments", {"amount": "5", "client": self.other.pk}, 201)  # no invoice yet
-        self.call("patch", f"payments/{advance['id']}", {"client": self.buyer.pk}, 400)
+        self.call("patch", f"payments/{advance['id']}", {"invoice": draft["id"]}, 400)
         self.assertEqual(self.pay(draft, "1", client=self.other.pk)["client"], self.buyer.pk)
 
     def test_database_refuses_bad_money(self):
@@ -161,7 +163,6 @@ class BillingTests(APITestCase):
         self.assertEqual((d["monthly"][0]["start"], d["monthly"][2]["amount"]), (date(2026, 1, 1), 3))
         self.assertEqual((d["spent"]["amount"], len(d["spent"]["by_category"])), (80, 1))
         self.assertEqual((d["owed"], d["overdue"]), ({"count": 1, "amount": 700},) * 2)
-        self.assertEqual(len(d["to_collect"]), 1)
 
     def test_bank_details_stay_private(self):
         d = self.call("patch", "billing-settings", {"bank_details": "ACC 123", "gst_number": "33abcde1234f1z5"})
@@ -222,6 +223,123 @@ class BillingTests(APITestCase):
         self.call("patch", f"invoices/{inv.pk}", {"status": "cancelled"})
         self.call("patch", url, {"status": "declined"})
         self.assertIsNotNone(self.quote(client=self.buyer.pk, status="accepted")["invoice_id"])
+
+    def income(self, code=201, **extra):
+        return self.call("post", "payments", {"amount": "100", **extra}, code)
+
+    def test_income_from_projects_clients_and_other_sources(self):
+        project = Project.objects.create(name="Shop", client=self.buyer)
+        d = self.income(project=project.pk, paid_on="2026-08-05")
+        self.assertEqual((d["received_from"], d["origin"], d["invoice"]), ("Shop", {"project": project.pk}, None))
+        self.assertIn("origin", self.income(400, source=" "))
+        self.income(source="Workshop")
+        d2 = self.income(source="Workshop")
+        self.assertEqual(self.call("get", "payments/sources"), ["Workshop"])
+        d2 = self.call("patch", f"payments/{d2['id']}", {"project": None, "source": "", "client": self.buyer.pk})
+        self.assertEqual((d2["received_from"], d2["origin"]), ("Acme", {"client": self.buyer.pk}))
+        self.call("patch", f"payments/{d2['id']}", {"amount": "7"})
+        # a project nobody listed yet
+        new = self.income(new_project={"name": "Fresh", "kind": "client", "client": None})
+        made = Project.objects.get(name="Fresh")
+        self.assertEqual((new["project"], made.manager, made.code[:4]), (made.pk, self.boss, "HTC-"))
+        self.income(400, new_project={"name": ""})
+        # the income outlives its project
+        self.call("delete", f"projects/{project.pk}", code=204)
+        d = self.call("get", f"payments/{d['id']}")
+        self.assertEqual((d["received_from"], d["project"], d["amount"]), ("Shop", None, "100.00"))
+        # an invoice already says where its money came from
+        paid = self.pay(self.invoice(), "5", source="x", new_project={"name": "No"})
+        self.assertEqual((paid["received_from"], Project.objects.filter(name="No").exists()), ("Acme", False))
+
+    def test_outstanding_counts_every_amount_once(self):
+        today = timezone.localdate()
+        ago, later = today - timedelta(days=3), today + timedelta(days=9)
+        shop = Project.objects.create(name="Shop", client=self.buyer, budget=50000, due_date=later)
+        Project.objects.create(name="Off", client=self.buyer, budget=9, status="cancelled")
+        Project.objects.create(name="Own", kind="product", budget=9)
+        row = lambda key: next(r for r in self.call("get", "outstanding")["rows"] if r["key"] == key)  # noqa: E731
+        sums = lambda: tuple(int(self.call("get", "outstanding")[k]) for k in ["total", "received", "pending"])  # noqa: E731
+        self.assertEqual((sums(), row(f"project-{shop.pk}")["due_on"]), ((50000, 0, 50000), later))
+        self.income(project=shop.pk, amount="10000")
+        one = [{"description": "x", "quantity": "1", "rate": "20000"}]
+        inv = self.invoice(project=shop.pk, items=one, issued_on=str(ago), due_on=str(ago))
+        self.pay(inv, "5000")
+        self.assertEqual(sums(), (50000, 15000, 35000))
+        r = row(f"project-{shop.pk}")
+        self.assertEqual((r["due_on"], r["overdue"], r["invoices"][0]["balance"]), (ago, True, 15000))
+        self.call("patch", f"projects/{shop.pk}", {"payment_due_on": str(later)})
+        self.assertFalse(row(f"project-{shop.pk}")["overdue"])
+        # GST takes the invoices over the budget
+        self.invoice(project=shop.pk, items=one, gst_rate="18"), self.invoice(project=shop.pk, items=one)
+        self.assertEqual(sums(), (63600, 15000, 48600))
+        # without a project, and drafts don't count
+        alone = self.invoice(items=one)
+        self.invoice(items=one, status="draft")
+        self.assertEqual((sums()[0], row(f"invoice-{alone['id']}")["pending"]), (83600, 20000))
+
+    def test_amounts_to_collect_by_hand(self):
+        self.assertIn("origin", self.call("post", "receivables", {"title": "Old work", "amount": "100"}, 400))
+        r = self.call("post", "receivables", {"title": "Old work", "amount": "100", "client": self.buyer.pk, "due_on": "2026-01-01"}, 201)
+        p = self.call("post", "payments", {"receivable": r["id"], "amount": "60"}, 201)
+        self.assertEqual((p["received_from"], p["client"]), ("Acme", self.buyer.pk))
+        self.call("post", "payments", {"receivable": r["id"], "amount": "41"}, 400)
+        self.call("patch", f"payments/{p['id']}", {"amount": "101"}, 400)
+        self.call("patch", f"payments/{p['id']}", {"amount": "70", "receivable": r["id"], "client": self.buyer.pk})
+        self.call("patch", f"receivables/{r['id']}", {"amount": "69"}, 400)
+        d = self.call("get", "outstanding")
+        self.assertEqual((d["total"], d["received"], d["pending"], d["overdue"]), (100, 70, 30, {"count": 1, "amount": 30}))
+        self.call("delete", f"clients/{self.buyer.pk}", code=400)
+        self.call("delete", f"receivables/{r['id']}", code=204)
+        self.assertEqual((self.call("get", "outstanding")["rows"], Payment.objects.count()), ([], 1))
+        self.call("post", "receivables", {"title": "x", "amount": "1", "source": "Neighbour"}, 201)
+        self.assertEqual(self.call("get", "outstanding")["rows"][0]["client_name"], "Neighbour")
+
+    def test_newest_work_is_on_top(self):
+        first, second = [Project.objects.create(name=n) for n in "ab"]
+        self.call("patch", f"projects/{first.pk}", {"name": "edited"})
+        self.assertEqual([p["id"] for p in self.call("get", "projects")["results"]], [second.pk, first.pk])
+        old, new = [CaseStudy.objects.create(title=t, client_name="c", summary="s") for t in ["old", "new"]]
+        for url in ["/api/admin/case-studies/", "/api/public/case-studies/"]:
+            d = self.client.get(url).data
+            self.assertEqual([c["id"] for c in (d["results"] if "results" in d else d)], [new.pk, old.pk])
+
+    def test_months_start_in_august(self):
+        with mock.patch.object(timezone, "localdate", return_value=date(2026, 12, 29)):
+            self.income(source="x", paid_on="2026-08-31")
+            months = lambda: [(m["start"].month, m["amount"]) for m in self.call("get", "accounting")["monthly"]]  # noqa: E731
+            self.assertEqual(months(), [(8, 100), (9, 0), (10, 0), (11, 0), (12, 0)])
+            self.assertEqual(self.call("get", "accounting")["year"]["amount"], 100)
+            self.income(source="x", paid_on="2026-06-30")
+            self.assertEqual(months()[0], (6, 100))
+        with mock.patch.object(timezone, "localdate", return_value=date(2027, 9, 1)):
+            self.assertEqual((len(months()), months()[0][0]), (12, 10))
+
+    def test_bank_account_follows_income_and_expenses(self):
+        acc = self.call("post", "bank-accounts", {"name": "HDFC", "opening_balance": "-50", "last_digits": "1234"}, 201)["id"]
+        self.call("post", "bank-accounts", {"name": "x", "last_digits": "12a"}, 400)
+        balance = lambda: self.call("get", f"bank-accounts/{acc}")["balance"]  # noqa: E731
+        rows = lambda **p: self.client.get("/api/admin/bank-transactions/", {"account": acc, **p}).data["results"]  # noqa: E731
+        got = self.income(source="Workshop", account=acc)
+        spent = self.call("post", "expenses", {"title": "Rent", "amount": "30", "account": acc}, 201)
+        own = self.call("post", "bank-transactions", {"account": acc, "direction": "out", "amount": "5", "title": "Cash taken out"}, 201)
+        self.assertEqual((balance(), {r["name"] for r in rows()}), (15, {"Workshop", "Rent", "Cash taken out"}))
+        self.assertEqual([r["name"] for r in rows(search="work")], ["Workshop"])
+        self.call("patch", f"payments/{got['id']}", {"amount": "200"})
+        self.assertEqual((balance(), len(rows())), (115, 3))
+        line = rows(direction="in")[0]
+        self.call("patch", f"bank-transactions/{line['id']}", {"amount": "1"}, 400)
+        self.call("delete", f"bank-transactions/{line['id']}", code=204)
+        self.assertEqual((balance(), self.call("get", f"payments/{got['id']}")["account"]), (-85, None))
+        self.call("delete", f"expenses/{spent['id']}", code=204)
+        self.call("patch", f"bank-transactions/{own['id']}", {"amount": "10"})
+        self.assertEqual(balance(), -60)
+        for bad in [{"title": ""}, {"amount": "0"}, {"date": "2999-01-01"}, {"direction": "up"}]:
+            self.call("post", "bank-transactions", {"account": acc, "amount": "5", "title": "x", **bad}, 400)
+        # only money marked as income counts as sales
+        self.assertEqual(self.call("get", "accounting")["today"]["amount"], 200)
+        self.call("patch", f"payments/{got['id']}", {"account": acc})
+        self.call("delete", f"bank-accounts/{acc}", code=204)
+        self.assertEqual((BankTransaction.objects.count(), Payment.objects.count()), (0, 1))
 
 
 class RecurringTests(APITestCase):

@@ -1,10 +1,10 @@
 from datetime import timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Q, Sum
-from django.db.models.signals import post_delete, post_save
+from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
@@ -231,6 +231,44 @@ def invoice_for(quote):
     )
 
 
+class Receivable(TimeStamped):
+    """Money a client owes that has neither a project budget nor an invoice, entered by hand."""
+
+    client = models.ForeignKey("crm.Client", null=True, blank=True, on_delete=models.PROTECT, related_name="receivables")
+    source = models.CharField(max_length=160, blank=True, help_text="Who owes it, when that is not a client")
+    title = models.CharField(max_length=160)
+    amount = money_field(default=None, validators=[MinValueValidator(PAISA)])
+    due_on = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["due_on", "id"]
+        constraints = [at_least("receivable", "amount", PAISA)]
+
+    def __str__(self):
+        return self.title
+
+
+class BankAccount(TimeStamped):
+    """One of the company's accounts. Its balance follows from the transactions entered for it."""
+
+    name = models.CharField(max_length=80)
+    last_digits = models.CharField(max_length=4, blank=True, validators=[RegexValidator(r"^\d{1,4}\Z", "Enter up to 4 digits.")])
+    opening_balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.name
+
+
+def account_field(name):
+    """The account the money went into or came out of, when somebody chose to keep track of it."""
+    return models.ForeignKey(BankAccount, null=True, blank=True, on_delete=models.SET_NULL, related_name=name)
+
+
 class PaymentMethod(models.TextChoices):
     BANK = "bank", "Bank transfer"
     UPI = "upi", "UPI"
@@ -241,13 +279,17 @@ class PaymentMethod(models.TextChoices):
 
 
 class Payment(TimeStamped):
-    """Money received from a client, usually against an invoice."""
+    """Income: paid on an invoice, or entered by hand for a project, a client or any other source."""
 
     Method = PaymentMethod
 
     number = models.CharField(max_length=24, unique=True, blank=True, editable=False)
     invoice = models.ForeignKey(Invoice, null=True, blank=True, on_delete=models.PROTECT, related_name="payments")
-    client = models.ForeignKey("crm.Client", on_delete=models.PROTECT, related_name="payments")
+    client = models.ForeignKey("crm.Client", null=True, blank=True, on_delete=models.PROTECT, related_name="payments")
+    project = models.ForeignKey("projects.Project", null=True, blank=True, on_delete=models.SET_NULL, related_name="payments")
+    receivable = models.ForeignKey(Receivable, null=True, blank=True, on_delete=models.SET_NULL, related_name="payments")
+    source = models.CharField(max_length=160, blank=True, help_text="Where it came from, when that is not a client or project")
+    account = account_field("payments")
     amount = money_field(default=None, validators=[MinValueValidator(PAISA)])
     paid_on = models.DateField(default=timezone.localdate, db_index=True)
     method = models.CharField(max_length=12, choices=PaymentMethod.choices, default=PaymentMethod.BANK)
@@ -259,7 +301,11 @@ class Payment(TimeStamped):
         constraints = [one_of("payment", "method", PaymentMethod), at_least("payment", "amount", PAISA)]
 
     def __str__(self):
-        return f"{self.number} · {self.client}"
+        return f"{self.number} · {self.received_from}"
+
+    @property
+    def received_from(self):
+        return self.project.name if self.project else self.source or str(self.client or "")
 
     def save(self, *args, **kwargs):
         save = lambda: super(Payment, self).save(*args, **kwargs)  # noqa: E731
@@ -271,6 +317,12 @@ def update_paid(instance, **kwargs):
     if instance.invoice_id:
         paid = Payment.objects.filter(invoice=instance.invoice_id).aggregate(s=Sum("amount"))["s"] or 0
         Invoice.objects.filter(pk=instance.invoice_id).update(paid=paid, updated_at=timezone.now())
+
+
+@receiver(pre_delete, sender="projects.Project")
+def keep_project_name(instance, **kwargs):
+    """Income stays when its project is deleted, and still says where it came from."""
+    Payment.objects.filter(project=instance).update(source=instance.name)
 
 
 class ExpenseCategory(models.TextChoices):
@@ -297,6 +349,7 @@ class Expense(TimeStamped):
     subscription = models.ForeignKey(
         "crm.Subscription", null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="expenses"
     )
+    account = account_field("expenses")
     notes = models.TextField(blank=True)
 
     class Meta:
@@ -305,3 +358,53 @@ class Expense(TimeStamped):
 
     def __str__(self):
         return self.title
+
+
+class Direction(models.TextChoices):
+    IN = "in", "Money in"
+    OUT = "out", "Money out"
+
+
+class BankTransaction(TimeStamped):
+    """A line of an account. Income and expenses with an account have theirs written by `mirror`;
+    the rest, such as transfers and cash taken out, is entered by hand and is neither income nor an expense."""
+
+    Direction = Direction
+
+    account = models.ForeignKey(BankAccount, on_delete=models.CASCADE, related_name="transactions")
+    direction = models.CharField(max_length=3, choices=Direction.choices, default=Direction.IN)
+    amount = money_field(default=None, validators=[MinValueValidator(PAISA)])
+    date = models.DateField(default=timezone.localdate)
+    title = models.CharField(max_length=160, blank=True, help_text="Empty when it belongs to income or an expense")
+    reference = models.CharField(max_length=120, blank=True)
+    notes = models.TextField(blank=True)
+    payment = models.OneToOneField(Payment, null=True, blank=True, editable=False, on_delete=models.CASCADE, related_name="transaction")
+    expense = models.OneToOneField(Expense, null=True, blank=True, editable=False, on_delete=models.CASCADE, related_name="transaction")
+
+    class Meta:
+        ordering = ["-date", "-id"]
+        constraints = [one_of("banktransaction", "direction", Direction), at_least("banktransaction", "amount", PAISA)]
+        indexes = [models.Index(fields=["account", "-date"], name="banktransaction_account_date")]
+
+    @property
+    def name(self):
+        return self.payment.received_from if self.payment else self.expense.title if self.expense else self.title
+
+    def __str__(self):
+        return self.name
+
+
+@receiver(post_save, sender=Payment)
+@receiver(post_save, sender=Expense)
+def mirror(sender, instance, raw=False, **kwargs):
+    """Keep the account's line of this income or expense the same as the record itself."""
+    if raw:  # loading a backup, which has the lines already
+        return
+    if sender is Payment:
+        link, line = {"payment": instance}, {"direction": Direction.IN, "date": instance.paid_on, "reference": instance.reference}
+    else:
+        link, line = {"expense": instance}, {"direction": Direction.OUT, "date": instance.spent_on}
+    if instance.account_id:
+        BankTransaction.objects.update_or_create(**link, defaults={**line, "account_id": instance.account_id, "amount": instance.amount})
+    else:
+        BankTransaction.objects.filter(**link).delete()

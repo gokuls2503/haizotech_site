@@ -193,6 +193,7 @@ class CaseStudy(Ordered, TimeStamped):
     rating = models.PositiveSmallIntegerField(null=True, blank=True, help_text="1–5", validators=[MinValueValidator(1), MaxValueValidator(5)])
 
     class Meta(Ordered.Meta):
+        ordering = ["order", "-id"]  # the newest on top; a sort order set by hand comes first
         verbose_name = "client project"
         verbose_name_plural = "client projects"
         constraints = [

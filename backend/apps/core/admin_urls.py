@@ -39,9 +39,13 @@ router.register("quotations", billing.QuotationViewSet, basename="quotation")
 router.register("invoices", billing.InvoiceViewSet, basename="invoice")
 router.register("payments", billing.PaymentViewSet, basename="payment")
 router.register("expenses", billing.ExpenseViewSet, basename="expense")
+router.register("bank-accounts", billing.BankAccountViewSet, basename="bank-account")
+router.register("receivables", billing.ReceivableViewSet, basename="receivable")
+router.register("bank-transactions", billing.BankTransactionViewSet, basename="bank-transaction")
 
 urlpatterns = [
     path("accounting/", billing.AccountingView.as_view(), name="accounting"),
+    path("outstanding/", billing.OutstandingView.as_view(), name="outstanding"),
     path("billing-settings/", billing.BillingSettingsView.as_view(), name="billing-settings"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("settings/", cms.SiteSettingsAdminView.as_view(), name="site-settings"),

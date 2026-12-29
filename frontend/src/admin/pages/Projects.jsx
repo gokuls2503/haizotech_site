@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Boxes, Building2, CalendarDays, FolderPlus, LayoutGrid, List, Plus, Search } from "lucide-react";
+import { Boxes, Building2, CalendarDays, FolderPlus, LayoutGrid, List, Plus, Search, Trash2 } from "lucide-react";
 import { adminApi } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { cn, daysUntil, formatDate, money } from "../../lib/utils";
+import { DeleteRow } from "../entries";
 import { FormFields } from "../Form";
 import { PROJECT_FIELDS, PROJECT_STATUS } from "../projectFields";
 import { useDebounced } from "../ResourcePage";
@@ -61,17 +62,23 @@ export function ProjectForm({ open, onClose, project, kind = "client" }) {
   );
 }
 
-function ProjectGrid({ projects }) {
+/** What goes with a project when it is deleted. */
+const projectNote = (p) => `${p.task_total ? `Its ${p.task_total} ${p.task_total === 1 ? "task" : "tasks"} and the hours logged on them are deleted too. ` : ""}Income, quotations and invoices stay.`;
+export function DeleteProject({ project, onClose, onDeleted }) {
+  return <DeleteRow row={project} endpoint="projects" name={(p) => p.name} note={projectNote} onClose={onClose} onDeleted={onDeleted} />;
+}
+
+function ProjectGrid({ projects, onDelete }) {
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {projects.map((p, i) => {
         const days = daysUntil(p.due_date);
         return (
-          <motion.div key={p.id} layout className="min-w-0" initial={{ opacity: 0, y: 30, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 170, damping: 20, delay: Math.min(i, 9) * 0.05 }}>
-            <Link to={`/admin/projects/${p.id}`} className="card group block h-full overflow-hidden p-5 transition duration-300 hover:-translate-y-1 hover:border-line-strong">
+          <motion.div key={p.id} layout className="group relative min-w-0" initial={{ opacity: 0, y: 30, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 170, damping: 20, delay: Math.min(i, 9) * 0.05 }}>
+            <Link to={`/admin/projects/${p.id}`} className="card block h-full overflow-hidden p-5 transition duration-300 hover:border-line-strong">
               <span aria-hidden className="grow-in absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${p.color}, transparent)` }} />
               <div aria-hidden className="absolute -right-12 -top-12 h-36 w-36 rounded-full opacity-15 blur-2xl transition duration-500 group-hover:scale-150 group-hover:opacity-30" style={{ background: p.color }} />
-              <div className="flex items-center gap-2">
+              <div className={cn("flex items-center gap-2", onDelete && "pr-9")}>
                 <span className="font-mono text-xs text-slate-500">{p.code}</span>
                 <span className="ml-auto"><StatusBadge value={p.status} label={p.status_label} /></span>
               </div>
@@ -92,6 +99,7 @@ function ProjectGrid({ projects }) {
                 )}
               </div>
             </Link>
+            {onDelete && <button type="button" onClick={() => onDelete(p)} aria-label={`Delete ${p.name}`} title="Delete" className="absolute right-3 top-[18px] z-10 rounded-lg p-2 text-slate-400 transition hover:bg-rose/10 hover:text-rose"><Trash2 className="h-4 w-4" /></button>}
           </motion.div>
         );
       })}
@@ -99,12 +107,13 @@ function ProjectGrid({ projects }) {
   );
 }
 
-function ProjectTable({ projects, product }) {
+function ProjectTable({ projects, product, onDelete }) {
   return (
     <div className="card overflow-x-auto">
       <table className="w-full text-sm">
         <thead><tr className="border-b border-line text-left text-xs uppercase tracking-wider text-slate-500">
           {[product ? "Product" : "Project", ...(product ? [] : ["Client"]), "Status", "Priority", "Progress", "Budget", "Due", "Manager"].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
+          {onDelete && <th className="w-14 px-4 py-3" />}
         </tr></thead>
         <tbody className="rows-in">
           {projects.map((p) => (
@@ -117,6 +126,7 @@ function ProjectTable({ projects, product }) {
               <td className="px-4 py-3 text-slate-400">{money(p.budget)}</td>
               <td className="px-4 py-3 text-slate-400">{formatDate(p.due_date)}</td>
               <td className="px-4 py-3">{p.manager_detail && <div className="flex items-center gap-2"><Avatar user={p.manager_detail} size={22} /><span className="text-slate-300">{p.manager_detail.name}</span></div>}</td>
+              {onDelete && <td className="px-2 py-3 text-right"><button type="button" onClick={() => onDelete(p)} aria-label={`Delete ${p.name}`} title="Delete" className="rounded-lg p-2 text-slate-400 transition hover:bg-rose/10 hover:text-rose"><Trash2 className="h-4 w-4" /></button></td>}
             </tr>
           ))}
         </tbody>
@@ -138,6 +148,8 @@ export default function Projects() {
   const draft = useProjectDraft();
   const [creating, setCreating] = useState(!!draft);
   const [kind, setKind] = useState("client");
+  const [deleting, setDeleting] = useState(null);
+  const onDelete = user.is_manager ? setDeleting : undefined;
   const create = (k) => { setKind(k); setCreating(true); };
   const q = useDebounced(search);
   const [query, setQuery] = useSearchParams();
@@ -173,13 +185,14 @@ export default function Projects() {
                 </div>
                 {rows.length === 0
                   ? <Empty icon={FolderPlus} title={q || status ? `${empty} match` : `${empty} yet`}>{!q && !status && (user.is_manager ? "Add one to start tracking the work." : "You haven't been added to one yet.")}</Empty>
-                  : view === "grid" ? <ProjectGrid projects={rows} /> : <ProjectTable projects={rows} product={k === "product"} />}
+                  : view === "grid" ? <ProjectGrid projects={rows} onDelete={onDelete} /> : <ProjectTable projects={rows} product={k === "product"} onDelete={onDelete} />}
               </section>
             );
           })}
         </div>
       )}
       <ProjectForm open={creating} kind={kind} onClose={() => setCreating(false)} />
+      <DeleteProject project={deleting} onClose={() => setDeleting(null)} />
     </div>
   );
 }

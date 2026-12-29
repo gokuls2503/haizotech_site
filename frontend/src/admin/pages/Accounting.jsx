@@ -1,11 +1,15 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowRight, CalendarDays, CalendarRange, ChartColumn, HandCoins, Landmark, Sun, Table2 } from "lucide-react";
-import { cn, formatDate, isoDay, money, price, shortMoney } from "../../lib/utils";
-import { LoadFailed, ToCollect, useAccounting } from "../money";
+import { ArrowRight, CalendarDays, CalendarRange, ChartColumn, HandCoins, Landmark, Pencil, Plus, Sun, Table2, Trash2 } from "lucide-react";
+import { cn, formatDate, money, price, shortMoney } from "../../lib/utils";
+import { CATEGORIES, DeleteRow, IncomeDrawer, incomeNote, newExpense, useExpenseFields } from "../entries";
+import { LoadFailed, useAccounting } from "../money";
+import Outstanding, { ToCollect, useOutstanding } from "../outstanding";
 import ResourcePage from "../ResourcePage";
-import { Badge, Empty, PageTitle, Progress, Segmented, Spinner, StatCard, Tabs } from "../ui";
+import { Badge, Button, Empty, PageTitle, Progress, RowsLoading, Segmented, Spinner, StatCard, Tabs } from "../ui";
+import Bank from "./Bank";
+import Income from "./Income";
 
 const RANGES = { daily: ["Daily", "the last 14 days"], weekly: ["Weekly", "the last 12 weeks"], monthly: ["Monthly", "the last 12 months"] };
 const day = (iso) => new Date(`${iso}T00:00`);
@@ -87,7 +91,10 @@ function Block({ title, to, link, delay = 0, className, children }) {
 }
 
 function Overview({ a }) {
-  const [range, setRange] = useState("daily");
+  const due = useOutstanding();
+  const [range, setRange] = useState("monthly");
+  const [entry, setEntry] = useState({}); // { open, id? }
+  const [deleting, setDeleting] = useState(null);
   const [view, setView] = useState("chart");
   const points = a[range];
   const sum = points.reduce((n, p) => n + Number(p.amount), 0);
@@ -106,15 +113,16 @@ function Overview({ a }) {
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-semibold">Money received</h2>
-            <p className="text-sm text-slate-400">{price(sum)} in {RANGES[range][1]}</p>
+            <p className="text-sm text-slate-400">{price(sum)} {range === "monthly" && points.length < 12 ? `since ${longName(points[0].start, range)}` : `in ${RANGES[range][1]}`}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Segmented label="Period" value={range} onChange={setRange} options={Object.entries(RANGES).map(([k, [l]]) => [k, l])} />
             <Segmented label="Show as" value={view} onChange={setView} options={[["chart", "", ChartColumn], ["table", "", Table2]]} />
+            <Button onClick={() => setEntry({ open: true })}><Plus className="h-4 w-4" /> Add income</Button>
           </div>
         </div>
         {view === "table" ? <ReceivedTable points={points} range={range} /> : <Received key={range} points={points} range={range} />}
-        {!sum && <p className="mt-3 text-center text-sm text-slate-500">Nothing received in this period. <Link to="/admin/invoices" className="text-cyan hover:underline">Record a payment on an invoice</Link></p>}
+        {!sum && <p className="mt-3 text-center text-sm text-slate-500">Nothing received in this period. <button type="button" onClick={() => setEntry({ open: true })} className="text-cyan hover:underline">Add income</button> with the date it came in, or record a payment on an invoice.</p>}
       </section>
 
       <div className="mt-4 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-2">
@@ -131,9 +139,8 @@ function Overview({ a }) {
           ) : <p className="mt-6 text-sm text-slate-500">No expenses entered this month. <Link to="/admin/accounting?tab=expenses&new=1" className="text-cyan hover:underline">Add one</Link></p>}
         </Block>
 
-        <Block title={a.owed.count ? `To collect: ${price(a.owed.amount)}` : "To collect"} to="/admin/invoices" link="Invoices" delay={0.25}>
-          {a.overdue.count > 0 && <p className="mb-4 rounded-xl bg-rose/10 px-3 py-2 text-sm text-rose">{price(a.overdue.amount)} is overdue on {a.overdue.count} {a.overdue.count === 1 ? "invoice" : "invoices"}</p>}
-          <ToCollect invoices={a.to_collect} />
+        <Block title="To collect from clients" to="/admin/accounting?tab=outstanding" link="See all" delay={0.25}>
+          {due.data ? <ToCollect data={due.data} /> : due.isError ? <LoadFailed retry={due.refetch} /> : <RowsLoading rows={3} />}
           {a.quotes.count > 0 && (
             <Link to="/admin/quotations" className="group mt-4 flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-sm text-slate-400 transition hover:border-line-strong hover:text-white">
               <span>{a.quotes.count} sent {a.quotes.count === 1 ? "quotation is" : "quotations are"} waiting for an answer: <b className="font-semibold text-white">{money(a.quotes.amount)}</b></span><ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
@@ -141,40 +148,36 @@ function Overview({ a }) {
           )}
         </Block>
 
-        <Block title="Latest payments" to="/admin/invoices" link="Invoices" delay={0.3} className="lg:col-span-2">
+        <Block title="Latest income" to="/admin/accounting?tab=income" link="All income" delay={0.3} className="lg:col-span-2">
           {a.recent.length ? (
             <ul className="rows-in divide-y divide-line">
               {a.recent.map((p) => (
                 <li key={p.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm text-white">{p.client_name}</span><span className="block truncate text-xs text-slate-500">{formatDate(p.paid_on)} · {p.method_label}{p.invoice_number && ` · ${p.invoice_number}`}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm text-white">{p.received_from}</span><span className="block truncate text-xs text-slate-500">{formatDate(p.paid_on)} · {p.method_label}{p.invoice_number && ` · ${p.invoice_number}`}</span></span>
                   <span className="text-sm font-semibold tabular-nums text-white">{price(p.amount)}</span>
+                  <span className="-mr-2 flex shrink-0">
+                    <button type="button" onClick={() => setEntry({ open: true, id: p.id })} aria-label={`Edit income from ${p.received_from}`} className="rounded-lg p-2 text-slate-400 transition hover:bg-white/5 hover:text-white"><Pencil className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => setDeleting(p)} aria-label={`Delete income from ${p.received_from}`} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose/10 hover:text-rose"><Trash2 className="h-4 w-4" /></button>
+                  </span>
                 </li>
               ))}
             </ul>
-          ) : <Empty icon={HandCoins} title="No payments yet">They show here once you record them on an invoice.</Empty>}
+          ) : <Empty icon={HandCoins} title="No income yet">Add it here, or record a payment on an invoice.</Empty>}
         </Block>
       </div>
+      <IncomeDrawer open={!!entry.open} id={entry.id} onClose={() => setEntry(({ id }) => ({ id }))} />
+      <DeleteRow row={deleting} endpoint="payments" name={(r) => `${price(r.amount)} from ${r.received_from}`} note={incomeNote} onClose={() => setDeleting(null)} />
     </>
   );
 }
 
-const CATEGORIES = [["salary", "Salaries"], ["rent", "Rent & bills"], ["software", "Software & hosting"], ["equipment", "Equipment"], ["travel", "Travel"], ["marketing", "Marketing"], ["tax", "Taxes & fees"], ["other", "Other"]];
-
 function Expenses() {
   return (
     <ResourcePage
-      embedded title="Expenses" endpoint="expenses" defaults={{ spent_on: isoDay(), category: "other" }}
+      embedded title="Expenses" endpoint="expenses" defaults={newExpense()} fields={useExpenseFields()}
       filters={[{ name: "category", label: "Type", options: CATEGORIES }]}
-      fields={[
-        { name: "title", label: "What for", required: true, span: 2, placeholder: "Office rent, laptop…" },
-        { name: "amount", label: "Amount (₹)", type: "number", required: true, min: 0.01, step: "0.01" },
-        { name: "spent_on", label: "Date", type: "date", required: true, max: isoDay() },
-        { name: "category", label: "Type", type: "select", options: CATEGORIES },
-        { name: "paid_to", label: "Paid to" },
-        { name: "notes", label: "Notes", type: "textarea", span: 2, rows: 2 },
-      ]}
       columns={[
-        { key: "title", label: "Expense", render: (r) => <div className="min-w-0"><div className="font-medium text-white">{r.title}</div><div className="truncate text-xs text-slate-500">{[r.paid_to, r.subscription && "From Subscriptions"].filter(Boolean).join(" · ")}</div></div> },
+        { key: "title", label: "Expense", render: (r) => <div className="min-w-0"><div className="font-medium text-white">{r.title}</div><div className="truncate text-xs text-slate-500">{[r.paid_to, r.subscription && "From Subscriptions", r.account_name].filter(Boolean).join(" · ")}</div></div> },
         { key: "amount", label: "Amount", className: "tabular-nums", render: (r) => price(r.amount) },
         { key: "spent_on", label: "Date", className: "whitespace-nowrap", render: (r) => formatDate(r.spent_on) },
         { key: "category", label: "Type", render: (r) => <Badge>{r.category_label}</Badge> },
@@ -184,15 +187,18 @@ function Expenses() {
   );
 }
 
+const PAGES = { outstanding: Outstanding, income: Income, expenses: Expenses, bank: Bank };
+
 export default function Accounting() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "expenses" ? "expenses" : "overview";
+  const Tab = PAGES[params.get("tab")];
+  const tab = Tab ? params.get("tab") : "overview";
   const { data: a, isError, refetch } = useAccounting();
   return (
     <div>
-      <PageTitle title="Accounting" subtitle="Money received each day, week and month, what is still owed, and what was spent" />
-      <Tabs className="mb-5 w-fit max-w-full" value={tab} onChange={(t) => setParams(t === "overview" ? {} : { tab: t }, { replace: true })} tabs={[["overview", "Sales overview"], ["expenses", "Expenses"]]} />
-      {tab === "expenses" ? <Expenses /> : a ? <Overview a={a} /> : isError ? <LoadFailed retry={refetch} /> : <div className="grid h-[40vh] place-items-center"><Spinner /></div>}
+      <PageTitle title="Accounting" subtitle="Money received each day, week and month, what is still owed, what was spent, and your bank account" />
+      <Tabs className="mb-5 w-fit max-w-full" value={tab} onChange={(t) => setParams(t === "overview" ? {} : { tab: t }, { replace: true })} tabs={[["overview", "Sales overview"], ["outstanding", "Outstanding"], ["income", "Income"], ["expenses", "Expenses"], ["bank", "Bank account"]]} />
+      {Tab ? <Tab /> : a ? <Overview a={a} /> : isError ? <LoadFailed retry={refetch} /> : <div className="grid h-[40vh] place-items-center"><Spinner /></div>}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -215,8 +215,13 @@ export function PageTitle({ title, subtitle, children }) {
 
 export function Tabs({ tabs, value, onChange, className }) {
   const id = useId();
+  const row = useRef(null);
+  useEffect(() => { // on a phone the chosen tab may be past the edge
+    const on = row.current.querySelector("[aria-pressed=true]");
+    if (on) row.current.scrollLeft = on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2;
+  }, [value]);
   return (
-    <div className={cn("scroll-x flex gap-1 rounded-xl border border-line bg-panel/60 p-1", className)}>
+    <div ref={row} className={cn("scroll-x relative flex gap-1 rounded-xl border border-line bg-panel/60 p-1", className)}>
       {tabs.map(([key, label, count]) => (
         <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={cn("relative min-h-9 shrink-0 whitespace-nowrap rounded-lg px-3.5 text-sm font-medium transition-colors", value === key ? "text-white" : "text-slate-400 hover:text-white")}>
           {value === key && <motion.span layoutId={id} className="accent-pill absolute inset-0 rounded-lg" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}

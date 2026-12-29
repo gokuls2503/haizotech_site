@@ -48,6 +48,7 @@ class Project(TimeStamped):
     start_date = models.DateField(null=True, blank=True)
     due_date = models.DateField(null=True, blank=True)
     budget = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
+    payment_due_on = models.DateField(null=True, blank=True, help_text="When the budget has to be paid; the due date of the work counts without it")
     color = models.CharField(max_length=9, default="#1E82E8")
     manager = models.ForeignKey(
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name="managed_projects"
@@ -57,7 +58,7 @@ class Project(TimeStamped):
     staging_url = models.URLField(blank=True)
 
     class Meta:
-        ordering = ["-updated_at"]
+        ordering = ["-created_at", "-id"]
         constraints = [
             one_of("project", "kind", ProjectKind), one_of("project", "status", ProjectStatus), one_of("project", "priority", Priority), at_least("project", "budget"),
             models.CheckConstraint(condition=models.Q(due_date__gte=models.F("start_date")), name="project_dates_in_order"),

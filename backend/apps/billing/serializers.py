@@ -1,12 +1,15 @@
 from decimal import Decimal
 
+from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import serializers
 
 from apps.crm.models import Client
 from apps.crm.serializers import ClientNameField, ClientSerializer
+from apps.projects.models import Activity, Project
+from apps.projects.serializers import ProjectSerializer
 
-from .models import AGREED, BillingSettings, Expense, Invoice, Payment, Quotation, invoice_for, totals
+from .models import AGREED, BankAccount, BankTransaction, BillingSettings, Expense, Invoice, Payment, Quotation, Receivable, invoice_for, totals
 
 LIMIT = Decimal("9999999999.99")  # the largest amount the database columns hold
 
@@ -136,32 +139,56 @@ class QuotationSerializer(DocumentSerializer):
         return obj.invoice.pk if hasattr(obj, "invoice") else None
 
 
+def not_in_future(value):
+    if value > timezone.localdate():
+        raise serializers.ValidationError("This date is in the future.")
+
+
+class NewProjectSerializer(ProjectSerializer):
+    class Meta:
+        model = Project
+        fields = ["name", "kind", "client"]
+
+
 class PaymentSerializer(serializers.ModelSerializer):
     client_name = ClientNameField()
     invoice_number = serializers.CharField(source="invoice.number", read_only=True, default=None)
     method_label = serializers.CharField(source="get_method_display", read_only=True)
+    received_from = serializers.CharField(read_only=True)
+    account_name = serializers.CharField(source="account.name", read_only=True, default=None)
+    origin = serializers.SerializerMethodField()
+    # a project that isn't on the Projects page yet: added there together with its income
+    new_project = NewProjectSerializer(write_only=True, required=False, allow_null=True)
 
     class Meta:
         model = Payment
         fields = "__all__"
-        extra_kwargs = {"client": {"required": False}}
+        extra_kwargs = {"paid_on": {"validators": [not_in_future]}}
 
-    def validate_paid_on(self, value):
-        if value > timezone.localdate():
-            raise serializers.ValidationError("This date is in the future.")
-        return value
+    def get_origin(self, obj):
+        """Which one of the three it came from, in the shape the form uses."""
+        if obj.project_id:
+            return {"project": obj.project_id}
+        return {"source": obj.source} if obj.source else {"client": obj.client_id}
 
     def validate(self, attrs):
+        invoice, owed = [getattr(self.instance, n) if self.instance else attrs.get(n) for n in ["invoice", "receivable"]]
         if self.instance:
             # which bill it paid is fixed; a payment against the wrong one is deleted and entered again
-            for name in ["invoice", "client"]:
+            for name in ["invoice", "receivable", "client"] if invoice or owed else ["invoice", "receivable"]:
                 if name in attrs and attrs.pop(name) != getattr(self.instance, name):
                     raise serializers.ValidationError({name: "This can't be changed. Delete the payment and enter it again."})
-        invoice = self.instance.invoice if self.instance else attrs.get("invoice")
+        if not invoice and not owed:
+            return self.validate_origin(attrs)
+        for name in ["project", "source", "new_project"]:  # the bill says it all
+            attrs.pop(name, None)
         if not invoice:
-            if not self.instance and not attrs.get("client"):
-                raise serializers.ValidationError({"client": "Choose an invoice or a client."})
-            return attrs
+            owed = Receivable.objects.select_for_update().get(pk=owed.pk)
+            paid = owed.payments.exclude(pk=self.instance and self.instance.pk).aggregate(s=Sum("amount"))["s"] or 0
+            if attrs.get("amount", 0) > owed.amount - paid:
+                raise serializers.ValidationError({"amount": f"Only ₹{owed.amount - paid} is left to pay."})
+            return attrs if self.instance else {**attrs, "client": owed.client, "source": owed.source}
+        attrs.pop("receivable", None)
         invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)  # two payments at once can't both fit
         if invoice.status == Invoice.Status.CANCELLED:
             raise serializers.ValidationError({"invoice": "This invoice is cancelled."})
@@ -169,6 +196,26 @@ class PaymentSerializer(serializers.ModelSerializer):
         if attrs.get("amount", 0) > left:
             raise serializers.ValidationError({"amount": f"Only ₹{left} is left to pay on {invoice.number}."})
         return attrs if self.instance else {**attrs, "invoice": invoice, "client": invoice.client}
+
+    def validate_origin(self, attrs):
+        """Income without an invoice comes from exactly one place."""
+        names = ["new_project", "project", "source", "client"]
+        if self.instance and not any(n in attrs for n in names):
+            return attrs
+        chosen = next((n for n in names if attrs.get(n)), None)
+        if not chosen:
+            raise serializers.ValidationError({"origin": "Choose where this income came from."})
+        value = attrs.pop(chosen)
+        attrs.pop("new_project", None)
+        return {**attrs, "project": None, "source": "", "client": None, chosen: value}
+
+    def save(self, **kwargs):
+        new = self.validated_data.pop("new_project", None)
+        if new:
+            user = self.context["request"].user
+            self.validated_data["project"] = project = Project.objects.create(manager=user, status=Project.Status.ACTIVE, **new)
+            Activity.log(user, "created project", project.name, project)
+        return super().save(**kwargs)
 
     def create(self, validated_data):
         payment = super().create(validated_data)
@@ -205,13 +252,62 @@ class InvoiceDetailSerializer(InvoiceSerializer):
 
 class ExpenseSerializer(serializers.ModelSerializer):
     category_label = serializers.CharField(source="get_category_display", read_only=True)
+    account_name = serializers.CharField(source="account.name", read_only=True, default=None)
 
     class Meta:
         model = Expense
         fields = "__all__"
         read_only_fields = ["subscription"]
+        extra_kwargs = {"spent_on": {"validators": [not_in_future]}}
 
-    def validate_spent_on(self, value):
-        if value > timezone.localdate():
-            raise serializers.ValidationError("This date is in the future.")
-        return value
+
+class ReceivableSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Receivable
+        fields = "__all__"
+
+    def validate(self, attrs):
+        client, source = [attrs.get(n, getattr(self.instance, n, None)) for n in ["client", "source"]]
+        if not client and not source:
+            raise serializers.ValidationError({"origin": "Choose who has to pay this."})
+        if attrs.get("client"):
+            attrs["source"] = ""
+        paid = self.instance and self.instance.payments.aggregate(s=Sum("amount"))["s"] or 0
+        if attrs.get("amount", paid) < paid:
+            raise serializers.ValidationError({"amount": f"₹{paid} is already received, so the total can't be lower."})
+        return attrs
+
+
+class BankAccountSerializer(serializers.ModelSerializer):
+    balance = serializers.SerializerMethodField()
+    month = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BankAccount
+        fields = "__all__"
+
+    def moved(self, rows):
+        sums = dict(rows.order_by().values_list("direction").annotate(s=Sum("amount")))
+        return {d: sums.get(d, Decimal(0)) for d in BankTransaction.Direction.values}
+
+    def get_balance(self, obj):
+        moved = self.moved(obj.transactions)
+        return obj.opening_balance + moved["in"] - moved["out"]
+
+    def get_month(self, obj):
+        return self.moved(obj.transactions.filter(date__gte=timezone.localdate().replace(day=1)))
+
+
+class BankTransactionSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = BankTransaction
+        fields = "__all__"
+        read_only_fields = ["payment", "expense"]
+        extra_kwargs = {"title": {"required": True, "allow_blank": False}, "date": {"validators": [not_in_future]}}
+
+    def validate(self, attrs):
+        if self.instance and (self.instance.payment_id or self.instance.expense_id):
+            raise serializers.ValidationError(f"Change this on the {'Income' if self.instance.payment_id else 'Expenses'} tab.")
+        return attrs

@@ -137,7 +137,7 @@ class ClientViewSet(viewsets.ModelViewSet):
         try:
             return super().destroy(request, *args, **kwargs)
         except ProtectedError:
-            message = "This client has quotations, invoices or payments. Set them to inactive instead."
+            message = "This client has quotations, invoices, payments or money to pay. Set them to inactive instead."
             return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
 
 

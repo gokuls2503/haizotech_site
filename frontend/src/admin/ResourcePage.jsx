@@ -29,6 +29,8 @@ export function useDebounced(value, ms = 300) {
  *
  * intro:   element between the banner and the list
  * onOpen:  (row) => called when a row is clicked, instead of opening its form
+ * editElsewhere: (row) => true when it opened another form for this row
+ * deleteNote: (row) => text added to the question before deleting
  * formExtra: (values) => element under the form
  * drafts:  "Add client" in the form goes to the Clients page and back without losing what was typed;
  *          other pages can also open the form themselves with navigate(path, { state: { draft } })
@@ -40,7 +42,7 @@ export function useDebounced(value, ms = 300) {
 export default function ResourcePage({
   title, subtitle, endpoint, fields, filters = [], defaults = {}, canCreate = true, canDelete = true,
   canEdit = true, rowTitle = (r) => r.title || r.name, ordering, extraActions, drawerExtra, toPayload = (v) => v, onDone,
-  embedded, card, intro, onOpen, formExtra, drafts, columns = [], fixed, empty, emptyContent,
+  embedded, card, intro, onOpen, editElsewhere, deleteNote, formExtra, drafts, columns = [], fixed, empty, emptyContent,
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -70,6 +72,7 @@ export default function ResourcePage({
   });
 
   const open = (row, preset) => {
+    if (row && editElsewhere?.(row)) return;
     setErrors({});
     setEditing(row || {});
     setValues(row ? { ...row } : { ...defaults, ...preset });
@@ -267,7 +270,7 @@ export default function ResourcePage({
         onClose={() => setDeleting(null)}
         onConfirm={() => del.mutate(deleting)}
         loading={del.isPending}
-        body={`"${deleting && rowTitle(deleting)}" will be removed. This can't be undone.`}
+        body={<>{`"${deleting && rowTitle(deleting)}" will be removed. This can't be undone.`}{deleting && deleteNote?.(deleting) && <span className="mt-2 block">{deleteNote(deleting)}</span>}</>}
       />
     </div>
   );

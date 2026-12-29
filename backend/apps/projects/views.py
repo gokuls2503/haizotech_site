@@ -47,7 +47,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
                 task_total=Count("tasks", distinct=True),
                 task_done=Count("tasks", filter=Q(tasks__status=Task.Status.DONE), distinct=True),
             )
-            .order_by("-updated_at")
+            .order_by("-created_at", "-id")  # a stack: the newest on top
         )
 
     def perform_create(self, serializer):
@@ -62,6 +62,11 @@ class ProjectViewSet(viewsets.ModelViewSet):
         project = serializer.save()
         if old != project.status:
             Activity.log(self.request.user, f"set status to {project.get_status_display()} on", project.name, project)
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        Activity.log(self.request.user, "deleted project", instance.name)
+        instance.delete()
 
     @action(detail=True, methods=["get"])
     def summary(self, request, pk=None):

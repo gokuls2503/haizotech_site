@@ -198,7 +198,7 @@ export function CaseStudies() {
   return (
     <ResourcePage
       title="Client work" subtitle={`Handed-over projects and client reviews: the "What we've done so far" section on the Our work page`}
-      endpoint="case-studies" ordering="order" rowTitle={(r) => r.title}
+      endpoint="case-studies" rowTitle={(r) => r.title}
       defaults={{ is_published: true, accent: "#1E82E8", outcomes: [], tech: [], order: 0, rating: 5, preview: "live" }}
       filters={[publishFilter]}
       fields={[
@@ -217,7 +217,7 @@ export function CaseStudies() {
         { name: "review", label: "Client review", type: "textarea", span: 2, rows: 3 },
         { name: "reviewer_name", label: "Reviewer name" },
         { name: "reviewer_role", label: "Reviewer role", placeholder: "Operations Head" },
-        ...commonTail,
+        ...commonTail.map((f) => (f.name === "order" ? { ...f, help: "Newest first. Lower numbers show before higher ones" } : f)),
       ]}
       columns={[
         { key: "title", label: "Project", render: (r) => <div className="min-w-0"><div className="font-medium text-white">{r.title}</div><div className="text-xs text-slate-500">{r.client_name}</div></div> },

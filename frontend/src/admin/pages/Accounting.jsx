@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowRight, CalendarDays, CalendarRange, ChartColumn, HandCoins, Landmark, Pencil, Plus, Sun, Table2, Trash2 } from "lucide-react";
+import { ArrowRight, CalendarRange, ChartColumn, HandCoins, Landmark, Pencil, Plus, Table2, Trash2 } from "lucide-react";
 import { cn, formatDate, money, price, shortMoney } from "../../lib/utils";
 import { CATEGORIES, DeleteRow, IncomeDrawer, incomeNote, newExpense, useExpenseFields } from "../entries";
 import { LoadFailed, useAccounting } from "../money";
@@ -102,11 +102,9 @@ function Overview({ a }) {
   const by = a.spent.by_category;
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        {[[Sun, "Today", a.today, "yesterday", "#F59E0B"], [CalendarDays, "This week", a.week, "last week", "#1E82E8"], [CalendarRange, "This month", a.month, "last month", "#059669"]].map(([I, label, v, before, tone], i) => (
-          <StatCard key={label} icon={I} label={label} value={money(v.amount)} hint={`${money(v.before)} ${before}`} tone={tone} delay={i * 0.07} />
-        ))}
-        <StatCard icon={Landmark} label="This financial year" value={money(a.year.amount)} hint={`Since ${formatDate(day(a.year.start))}`} tone="#6366F1" delay={0.21} />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+        <StatCard icon={CalendarRange} label="This month" value={money(a.month.amount)} hint={`${money(a.month.before)} last month`} tone="#059669" />
+        <StatCard icon={Landmark} label="This financial year" value={money(a.year.amount)} hint={`Since ${formatDate(day(a.year.start))}`} tone="#6366F1" delay={0.07} />
       </div>
 
       <section className="card rise-in mt-4 p-4 sm:mt-6 sm:p-5" style={{ animationDelay: "0.15s" }}>

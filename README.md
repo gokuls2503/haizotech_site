@@ -39,7 +39,7 @@ The content is edited from the admin (see **Website content** below).
   software the company pays for, with monthly and yearly totals kept apart and renewal dates (the dashboard shows what renews in the next
   30 days). Blog email subscribers are a tab on the same page.
 - **Accounting** (managers and admins)
-  - **Accounting** — money received today, this week, this month and this financial year (April to March), a
+  - **Accounting** — money received this month and this financial year (April to March), a
     daily/weekly/monthly chart (from August 2026), expenses, what is left over, and unpaid invoices. Money counts on the day it was received.
   - **Quotations** and **Invoices** — lines, discount, GST (CGST + SGST or IGST) and automatic numbers
     (`INV-2627-001`, restarting each April; `QTNN-262712-001` for a new customer and `QTNE-262712-001` for an existing

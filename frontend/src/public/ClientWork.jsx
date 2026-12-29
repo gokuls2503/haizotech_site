@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowUpRight, BadgeCheck, Globe, Quote, Star } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, ArrowUpRight, BadgeCheck, Globe, Quote, Star } from "lucide-react";
 import { Counter, Reveal } from "../components/motion";
 import { Title, useSection } from "../lib/content";
 import { useCaseStudies } from "../lib/usePublic";
@@ -109,48 +110,63 @@ function CaseCard({ c, featured, delay = 0 }) {
   );
 }
 
-/** "What we've done so far": delivered client projects with their reviews. Hidden when empty. */
+/** How many projects were delivered and what they were rated. */
+export function WorkTotals({ data }) {
+  const t = useSection("products", "work");
+  const rated = data.filter((c) => c.rating);
+  const avg = rated.length ? rated.reduce((s, c) => s + c.rating, 0) / rated.length : null;
+  if (!t.show_totals || !data.length) return null;
+  return (
+    <Reveal className="flex shrink-0 gap-3">
+      <div className="card px-5 py-4">
+        <div className="font-display text-3xl font-bold text-white"><Counter value={data.length} /></div>
+        <div className="text-xs text-slate-500">{t.count_label}</div>
+      </div>
+      {avg && (
+        <div className="card px-5 py-4">
+          <div className="flex items-center gap-2 font-display text-3xl font-bold text-white">
+            <Counter value={avg.toFixed(1)} /> <motion.span initial={{ rotate: -180, scale: 0 }} whileInView={{ rotate: 0, scale: 1 }} viewport={{ once: true }} transition={{ type: "spring", stiffness: 160, damping: 12, delay: 0.6 }}><Star className="h-5 w-5 fill-amber text-amber" /></motion.span>
+          </div>
+          <div className="text-xs text-slate-500">{t.rating_label}</div>
+        </div>
+      )}
+    </Reveal>
+  );
+}
+
+export function WorkGrid({ projects, featured }) {
+  return (
+    <div className="mt-12 grid gap-6 md:grid-cols-2">
+      {projects.map((c, i) => (
+        <div key={c.id} className={cn("min-w-0", featured && i === 0 && "md:col-span-2")}><CaseCard c={c} featured={featured && i === 0} delay={((featured && i ? i + 1 : i) % 2) * 0.15} /></div>
+      ))}
+    </div>
+  );
+}
+
+export const WorkLoading = () => <div className="mt-12 grid gap-6 md:grid-cols-2"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>;
+
+const SHOWN = 3;
+
+/** "What we've done so far": the first client projects with their reviews, and the way to the rest. Hidden when empty. */
 export default function ClientWork() {
   const t = useSection("products", "work");
   const { data = [], isLoading } = useCaseStudies();
   useHashScroll("client-work", data.length > 0);
   if (!isLoading && data.length === 0) return null;
 
-  const rated = data.filter((c) => c.rating);
-  const avg = rated.length ? rated.reduce((s, c) => s + c.rating, 0) / rated.length : null;
-  const [first, ...rest] = data;
-
   return (
     <section id="client-work" className="container-x scroll-mt-24">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <SectionHeading eyebrow={t.eyebrow} title={<Title c={t} />}>{t.body}</SectionHeading>
-        {t.show_totals && data.length > 0 && (
-          <Reveal className="flex shrink-0 gap-3">
-            <div className="card px-5 py-4">
-              <div className="font-display text-3xl font-bold text-white"><Counter value={data.length} /></div>
-              <div className="text-xs text-slate-500">{t.count_label}</div>
-            </div>
-            {avg && (
-              <div className="card px-5 py-4">
-                <div className="flex items-center gap-2 font-display text-3xl font-bold text-white">
-                  <Counter value={avg.toFixed(1)} /> <motion.span initial={{ rotate: -180, scale: 0 }} whileInView={{ rotate: 0, scale: 1 }} viewport={{ once: true }} transition={{ type: "spring", stiffness: 160, damping: 12, delay: 0.6 }}><Star className="h-5 w-5 fill-amber text-amber" /></motion.span>
-                </div>
-                <div className="text-xs text-slate-500">{t.rating_label}</div>
-              </div>
-            )}
-          </Reveal>
-        )}
+        <WorkTotals data={data} />
       </div>
 
-      {isLoading ? (
-        <div className="mt-12 grid gap-6 md:grid-cols-2"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
-      ) : (
-        <div className="mt-12 grid gap-6 md:grid-cols-2">
-          <div className="min-w-0 md:col-span-2"><CaseCard c={first} featured /></div>
-          {rest.map((c, i) => (
-            <div key={c.id} className="min-w-0"><CaseCard c={c} delay={(i % 2) * 0.15} /></div>
-          ))}
-        </div>
+      {isLoading ? <WorkLoading /> : <WorkGrid projects={data.slice(0, SHOWN)} featured />}
+      {data.length > SHOWN && (
+        <Reveal className="mt-10 flex justify-center">
+          <Link to="/our-work/client-projects" className="group btn-primary">{t.all || "See all projects"} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></Link>
+        </Reveal>
       )}
     </section>
   );

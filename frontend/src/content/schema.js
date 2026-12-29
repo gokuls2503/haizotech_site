@@ -213,7 +213,8 @@ export const PAGES = [
         key: "work", title: "Client work", note: "Projects are under Website > Client work. Hidden while there are none.",
         fields: [...heading("Client work", "What we've done", "so far.", "Projects we've delivered and handed over, in the words of the people who now own them."),
           bool("show_totals", "Totals next to the title", true), text("badge", "Badge on each project", "Handed over"),
-          text("count_label", "Project count label", "projects handed over"), text("rating_label", "Average rating label", "average client rating")],
+          text("count_label", "Project count label", "projects handed over"), text("rating_label", "Average rating label", "average client rating"),
+          text("all", "Button to all projects", "See all projects", { help: "Three projects are shown here. The button appears when there are more." })],
       },
       {
         key: "own", title: "Our products", note: "Products are under Website > Products.",
@@ -221,6 +222,10 @@ export const PAGES = [
           text("button", "Main button", "Learn more"), text("second", "Second button", "Request a demo")],
       },
       banner("Need something bespoke?", "Our products show how we build. Our services put the same team on your problem."),
+      {
+        key: "all_work", title: "Page with all client projects", fixed: true, note: "Opens from the button under the first three projects.",
+        fields: [...heading("Client work", "Every project", "we've handed over.", "All the work we've delivered for clients, in the words of the people who now own it."), text("back", "Back link", "Our work")],
+      },
       {
         key: "detail", title: "Labels on each product's own page", fixed: true,
         fields: [text("button", "Main button", "Request a demo"), text("visit", "Website button", "Visit"), text("bullets", "Features title", "Features"),
@@ -258,16 +263,6 @@ export const PAGES = [
           { title: "Vision", body: "Be the trusted technology partner for modern enterprises.", scene: "vision" },
         ])],
       },
-      { key: "stats", title: "Headline numbers", note: "The numbers are in Site settings.", fields: [] },
-      {
-        key: "values", title: "Core values",
-        fields: [...heading("Core values", "What we hold ourselves to."), items("items", "Values", [text("title", "Title", ""), icon("icon", "Icon", "gem"), area("body", "Text", "", { rows: 2 })], [
-          { icon: "gem", title: "Engineering excellence", body: "Clean code, real tests, and architecture that holds up when the business grows." },
-          { icon: "database", title: "Data integrity first", body: "Your data is the business. We design schemas, backups and access with that in mind." },
-          { icon: "key-round", title: "Absolute ownership", body: "Code, schema, infrastructure and credentials belong to you — no hostages." },
-          { icon: "handshake", title: "Transparent partnership", body: "Plain-English updates, working software every week, honest estimates." },
-        ])],
-      },
       {
         key: "team", title: "Leadership & location",
         fields: [
@@ -277,6 +272,16 @@ export const PAGES = [
           ]),
           bool("show_location", "Location card", true), text("location", "Location title", "Coimbatore, Tamil Nadu"),
         ],
+      },
+      { key: "stats", title: "Headline numbers", note: "The numbers are in Site settings.", fields: [] },
+      {
+        key: "values", title: "Core values",
+        fields: [...heading("Core values", "What we hold ourselves to."), items("items", "Values", [text("title", "Title", ""), icon("icon", "Icon", "gem"), area("body", "Text", "", { rows: 2 })], [
+          { icon: "gem", title: "Engineering excellence", body: "Clean code, real tests, and architecture that holds up when the business grows." },
+          { icon: "database", title: "Data integrity first", body: "Your data is the business. We design schemas, backups and access with that in mind." },
+          { icon: "key-round", title: "Absolute ownership", body: "Code, schema, infrastructure and credentials belong to you — no hostages." },
+          { icon: "handshake", title: "Transparent partnership", body: "Plain-English updates, working software every week, honest estimates." },
+        ])],
       },
       { key: "testimonials", title: "Testimonials", note: "Quotes are under Website > Testimonials, and the heading is edited on the Home page. Hidden while there are no quotes.", fields: [] },
       banner(),

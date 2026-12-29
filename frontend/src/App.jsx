@@ -5,6 +5,7 @@ import Home from "./public/pages/Home";
 import Services from "./public/pages/Services";
 import ServiceDetail from "./public/pages/ServiceDetail";
 import Products from "./public/pages/Products";
+import ClientProjects from "./public/pages/ClientProjects";
 import ProductDetail from "./public/pages/ProductDetail";
 import About from "./public/pages/About";
 import Careers from "./public/pages/Careers";
@@ -47,6 +48,7 @@ export default function App() {
         <Route path="services" element={<Services />} />
         <Route path="services/:slug" element={<ServiceDetail />} />
         <Route path="our-work" element={<Products />} />
+        <Route path="our-work/client-projects" element={<ClientProjects />} />
         <Route path="our-work/:slug" element={<ProductDetail />} />
         {/* this page used to be /products; keeps old links working */}
         <Route path="products/:slug?" element={<OldProducts />} />

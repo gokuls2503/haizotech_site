@@ -31,7 +31,7 @@ const VIEWPORTS = [
 const THEMES = (process.env.THEMES || "dark,light").split(",");
 
 const PUBLIC = [
-  "/", "/our-work", "/our-work/flokwave", "/our-work/ejectsite", "/services", "/services/ai-systems-integrations", "/services/custom-software-development",
+  "/", "/our-work", "/our-work/client-projects", "/our-work/flokwave", "/our-work/ejectsite", "/services", "/services/ai-systems-integrations", "/services/custom-software-development",
   "/about", "/careers", "/blog", "/contact", "/privacy", "/terms", "/no-such-page",
 ];
 const ADMIN = [

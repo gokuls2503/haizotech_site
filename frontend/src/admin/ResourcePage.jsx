@@ -30,6 +30,7 @@ export function useDebounced(value, ms = 300) {
  * intro:   element between the banner and the list
  * onOpen:  (row) => called when a row is clicked, instead of opening its form
  * editElsewhere: (row) => true when it opened another form for this row
+ * createAt: address of the page for a new record, when it has one of its own
  * deleteNote: (row) => text added to the question before deleting
  * formExtra: (values) => element under the form
  * drafts:  "Add client" in the form goes to the Clients page and back without losing what was typed;
@@ -42,7 +43,7 @@ export function useDebounced(value, ms = 300) {
 export default function ResourcePage({
   title, subtitle, endpoint, fields, filters = [], defaults = {}, canCreate = true, canDelete = true,
   canEdit = true, rowTitle = (r) => r.title || r.name, ordering, extraActions, drawerExtra, toPayload = (v) => v, onDone,
-  embedded, card, intro, onOpen, editElsewhere, deleteNote, formExtra, drafts, columns = [], fixed, empty, emptyContent,
+  embedded, card, intro, onOpen, editElsewhere, createAt, deleteNote, formExtra, drafts, columns = [], fixed, empty, emptyContent,
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -79,6 +80,7 @@ export default function ResourcePage({
   };
   useEffect(() => {
     if (!wantsNew) return;
+    if (createAt) return navigate(createAt, { replace: true });
     open(null);
     setQuery((p) => { p.delete("new"); return p; }, { replace: true, state });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -137,7 +139,7 @@ export default function ResourcePage({
   const pages = Math.max(1, Math.ceil(count / 25));
   const filtered = !!q || Object.values({ ...filterValues, ...fixed }).some(Boolean);
   const one = title.replace(/s$/, "").toLowerCase();
-  const create = canCreate && <Button onClick={() => open(null)}><Plus className="h-4 w-4" /> New{embedded && ` ${one}`}</Button>;
+  const create = canCreate && <Button onClick={() => (createAt ? navigate(createAt) : open(null))}><Plus className="h-4 w-4" /> New{embedded && ` ${one}`}</Button>;
   const formId = useMemo(() => `form-${endpoint}`, [endpoint]);
 
   return (

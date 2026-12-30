@@ -1,8 +1,8 @@
 import { Plus, Trash2 } from "lucide-react";
 import { exact } from "../lib/utils";
 
-const BLANK = { description: "", quantity: "1", rate: "" };
-const lineAmount = (l) => Math.round(Number(l.quantity || 0) * Number(l.rate || 0) * 100) / 100;
+export const BLANK = { description: "", quantity: "1", rate: "" };
+export const lineAmount = (l) => Math.round(Number(l.quantity || 0) * Number(l.rate || 0) * 100) / 100;
 export const filledLines = (lines) => (lines || []).filter((l) => l.description?.trim() || l.rate);
 
 /** The lines of a quotation or invoice: what, how many, at what price. */

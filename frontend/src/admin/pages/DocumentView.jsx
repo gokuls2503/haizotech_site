@@ -1,31 +1,28 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, Check, HandCoins, Pencil, Printer, ReceiptIndianRupee, Send, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, HandCoins, Pencil, Printer, ReceiptIndianRupee, Send, Trash2, X } from "lucide-react";
 import { adminApi } from "../../lib/api";
 import { exact, formatDate } from "../../lib/utils";
+import Bill, { savedSums } from "../Bill";
 import { DetailsDrawer, LoadFailed, METHODS, PayDrawer, SendToClients, useBillingSettings } from "../money";
 import { Button, Confirm, Spinner, StatusBadge, useToast } from "../ui";
 
 const DARK = "text-[#0f172a]", SOFT = "text-[#64748b]", LINE = "border-[#e2e8f0]";
 const Label = ({ children }) => <div className={`text-[11px] font-semibold uppercase tracking-wider ${SOFT}`}>{children}</div>;
 
-/** The document as the client gets it: always dark on white, on screen and on paper. */
-function Paper({ d, s, invoice }) {
+/** A quotation as the client gets it: always dark on white, on screen and on paper. */
+function Quote({ d, s }) {
   const c = d.client_detail, me = s.company;
-  const title = !invoice ? "Quotation" : Number(d.gst_amount) && s.gst_number ? "Tax invoice" : "Invoice";
   const facts = [
-    [invoice ? "Invoice number" : "Quotation number", d.number], ["Date", formatDate(d.issued_on)],
-    invoice ? d.due_on && ["Due on", formatDate(d.due_on)] : d.valid_until && ["Valid until", formatDate(d.valid_until)],
-    invoice && d.quotation_number && ["Quotation", d.quotation_number], d.project_name && ["Project", d.project_name],
-    Number(d.gst_amount) > 0 && s.sac_code && ["SAC", s.sac_code],
+    ["Quotation number", d.number], ["Date", formatDate(d.issued_on)], d.valid_until && ["Valid until", formatDate(d.valid_until)],
+    d.project_name && ["Project", d.project_name], Number(d.gst_amount) > 0 && s.sac_code && ["SAC", s.sac_code],
   ].filter(Boolean);
   const sums = [
     ["Subtotal", exact(d.subtotal)],
     Number(d.discount) > 0 && ["Discount", `− ${exact(d.discount)}`],
     ...d.gst_lines.map((g) => [`${g.label} ${Number(g.rate)}%`, exact(g.amount)]),
   ].filter(Boolean);
-  const paid = invoice && Number(d.paid) > 0;
   return (
     <article className="paper rise-in relative mx-auto max-w-[820px] rounded-2xl p-5 text-sm shadow-xl sm:p-10 print:max-w-none print:rounded-none print:p-0 print:shadow-none">
       <header className={`flex flex-wrap items-start justify-between gap-6 border-b pb-6 ${LINE}`}>
@@ -35,16 +32,12 @@ function Paper({ d, s, invoice }) {
           <p className="mt-1 break-words text-xs">{[me.phone, me.email].filter(Boolean).join(" · ")}</p>
           {s.gst_number && <p className="mt-1 text-xs">GSTIN {s.gst_number}</p>}
         </div>
-        <div className="min-w-0 sm:text-right">
-          <h1 className="text-2xl font-bold text-[#0f172a] sm:text-3xl">{title}</h1>
-          {invoice && d.state === "paid" && <span className="mt-2 inline-flex items-center gap-1 rounded-md border-2 border-[#059669] px-2.5 py-0.5 text-sm font-bold uppercase tracking-wider text-[#059669]"><Check className="h-4 w-4" /> Paid</span>}
-          {d.state === "cancelled" && <span className="mt-2 inline-flex rounded-md border-2 border-[#dc2626] px-2.5 py-0.5 text-sm font-bold uppercase tracking-wider text-[#dc2626]">Cancelled</span>}
-        </div>
+        <h1 className="text-2xl font-bold text-[#0f172a] sm:text-3xl">Quotation</h1>
       </header>
 
       <div className="grid gap-6 py-6 sm:grid-cols-2">
         <div className="min-w-0">
-          <Label>{invoice ? "Bill to" : "Prepared for"}</Label>
+          <Label>Prepared for</Label>
           <div className={`mt-1.5 break-words font-semibold ${DARK}`}>{c.company || c.name}</div>
           <div className="space-y-0.5 break-words text-xs leading-relaxed">
             {c.company && <p>{c.name}</p>}
@@ -82,16 +75,9 @@ function Paper({ d, s, invoice }) {
       <dl className="ml-auto mt-4 w-full max-w-xs break-inside-avoid space-y-1.5 px-3 tabular-nums">
         {sums.map(([k, v]) => <div key={k} className="flex justify-between gap-4"><dt>{k}</dt><dd>{v}</dd></div>)}
         <div className={`flex justify-between gap-4 border-t pt-2 text-lg font-bold ${LINE} ${DARK}`}><dt>Total</dt><dd>{exact(d.total)}</dd></div>
-        {paid && <div className="flex justify-between gap-4"><dt>Paid</dt><dd>− {exact(d.paid)}</dd></div>}
-        {paid && <div className={`flex justify-between gap-4 font-semibold ${DARK}`}><dt>Left to pay</dt><dd>{exact(d.balance)}</dd></div>}
       </dl>
 
-      {(d.notes || (invoice && s.bank_details)) && (
-        <div className={`mt-8 grid gap-6 border-t pt-6 text-xs leading-relaxed sm:grid-cols-2 ${LINE}`}>
-          {invoice && s.bank_details && <div className="min-w-0 break-inside-avoid"><Label>How to pay</Label><p className="mt-1.5 whitespace-pre-line break-words">{s.bank_details}</p></div>}
-          {d.notes && <div className="min-w-0 break-inside-avoid"><Label>Terms and notes</Label><p className="mt-1.5 whitespace-pre-line break-words">{d.notes}</p></div>}
-        </div>
-      )}
+      {d.notes && <div className={`mt-8 min-w-0 break-inside-avoid border-t pt-6 text-xs leading-relaxed ${LINE}`}><Label>Terms and notes</Label><p className="mt-1.5 whitespace-pre-line break-words">{d.notes}</p></div>}
       {me.registered_address && <p className={`mt-8 break-words text-center text-[11px] ${SOFT}`}>Registered address: {me.registered_address.replace(/\s*\n\s*/g, ", ")}</p>}
     </article>
   );
@@ -139,7 +125,7 @@ export default function DocumentView({ kind }) {
         <Link to={`/admin/${kind}`} className="group inline-flex min-h-10 items-center gap-1.5 text-sm text-slate-400 hover:text-white"><ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" /> {invoice ? "Invoices" : "Quotations"}</Link>
         <span className="mr-auto flex min-w-0 items-center gap-2"><span className="truncate font-semibold text-white">{d.number}</span><StatusBadge value={d.state} /></span>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          <Button variant="ghost" onClick={() => navigate(`/admin/${kind}`, { state: { draft: d } })}><Pencil className="h-4 w-4" /> Edit</Button>
+          <Button variant="ghost" onClick={() => (invoice ? navigate(`/admin/invoices/${id}/edit`) : navigate(`/admin/${kind}`, { state: { draft: d } }))}><Pencil className="h-4 w-4" /> Edit</Button>
           <Button variant="ghost" onClick={print}><Printer className="h-4 w-4" /> Print or save PDF</Button>
           {c.is_prospect && <SendToClients id={d.client} name={d.client_name} />}
           {d.status === "draft" && <Button loading={busy === "sent"} onClick={() => setStatus("sent", "Marked as sent")}><Send className="h-4 w-4" /> Mark as sent</Button>}
@@ -153,7 +139,7 @@ export default function DocumentView({ kind }) {
       {Number(d.gst_amount) > 0 && !s.gst_number && (
         <p className="mx-auto mb-5 flex max-w-[820px] items-start gap-2 rounded-xl border border-amber/30 bg-amber/10 p-3 text-sm text-slate-300 print:hidden"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber" /><span>This charges GST, but your own GST number isn't filled in. <button type="button" onClick={() => setDetails(true)} className="text-cyan underline">Add it</button>, or set GST to 0.</span></p>
       )}
-      <Paper d={d} s={s} invoice={invoice} />
+      {invoice ? <Bill d={d} s={s} client={c} sums={savedSums(d)} /> : <Quote d={d} s={s} />}
       {invoice && d.payments.length > 0 && (
         <section className="card mx-auto mt-6 max-w-[820px] p-5 print:hidden">
           <h2 className="mb-3 font-semibold">Payments</h2>

@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import { AlarmClock, FileClock, HandCoins, Landmark, Wallet } from "lucide-react";
-import { adminApi } from "../../lib/api";
 import { cn, formatDate, isoDay, money, price } from "../../lib/utils";
 import { BillTotal, filledLines } from "../BillLines";
+import { useProjectOptions } from "../entries";
 import { DetailsDrawer, LoadFailed, SendToClients, useAccounting, useBillingSettings, whenDue } from "../money";
 import ResourcePage from "../ResourcePage";
 import { Badge, Button, RowsLoading, StatCard, StatusBadge } from "../ui";
@@ -13,15 +12,11 @@ const QUOTE_STATUS = [["draft", "Draft"], ["sent", "Sent"], ["accepted", "Won"],
 const KINDS = {
   quotations: {
     title: "Quotations", subtitle: "Prices you offer clients and new customers. A won quotation goes to Invoices with the same amount.",
-    end: { name: "valid_until", label: "Valid until" }, terms: "quotation_terms",
-    status: QUOTE_STATUS, statusHelp: "Won puts it in Invoices",
     filter: { name: "status", label: "Status", options: QUOTE_STATUS },
     empty: "Write one to offer a client or a new customer a price.",
   },
   invoices: {
     title: "Invoices", subtitle: "What clients owe you. Paid and overdue are worked out from the payments and the due date.",
-    end: { name: "due_on", label: "Due on" }, terms: "invoice_terms",
-    status: [["draft", "Draft"], ["sent", "Sent"], ["cancelled", "Cancelled"]],
     filter: { name: "state", label: "Status", options: [["draft", "Draft"], ["open", "Unpaid"], ["partly_paid", "Partly paid"], ["overdue", "Overdue"], ["paid", "Paid"], ["cancelled", "Cancelled"]] },
     empty: "Create one here, or set a quotation to Won and it shows up here.",
   },
@@ -46,10 +41,7 @@ function Documents({ kind }) {
   const navigate = useNavigate();
   const settings = useBillingSettings();
   const [details, setDetails] = useState(false);
-  const { data: projects = [] } = useQuery({
-    queryKey: ["admin", "projects", "options"], staleTime: 60_000,
-    queryFn: () => adminApi("/projects/", { params: { page_size: 500 } }).then((r) => r.results.map((p) => [p.id, `${p.code} · ${p.name}`])),
-  });
+  const { data: projects = [] } = useProjectOptions();
   if (settings.isError) return <LoadFailed retry={settings.refetch} />;
   if (!settings.data) return <div className="card"><RowsLoading /></div>; // a new form starts from these
   const s = settings.data;
@@ -59,24 +51,25 @@ function Documents({ kind }) {
     <ResourcePage
       extraActions={<Button variant="ghost" onClick={() => setDetails(true)}><Landmark className="h-4 w-4" /> Bank and GST details</Button>}
       intro={invoice && <InvoiceTotals />}
-      title={k.title} subtitle={k.subtitle} endpoint={kind} empty={k.empty} drafts
+      title={k.title} subtitle={k.subtitle} endpoint={kind} empty={k.empty} drafts={!invoice}
+      {...(invoice && { createAt: "/admin/invoices/new", editElsewhere: (r) => { navigate(`/admin/invoices/${r.id}/edit`); return true; } })}
       rowTitle={(r) => r.number} filters={[k.filter]}
       onOpen={(r) => navigate(`/admin/${kind}/${r.id}`)}
       onDone={(row) => row && navigate(`/admin/${kind}/${row.id}`)}
-      defaults={{ status: "draft", issued_on: isoDay(), [k.end.name]: isoDay(invoice ? s.payment_days : 30), items: [], gst_rate: s.gst_rate, gst_type: "local", notes: s[k.terms] }}
+      defaults={{ status: "draft", issued_on: isoDay(), valid_until: isoDay(30), items: [], gst_rate: s.gst_rate, gst_type: "local", notes: s.quotation_terms }}
       toPayload={(v) => ({ ...v, items: filledLines(v.items), discount: v.discount || "0", gst_rate: v.gst_rate || "0" })}
       formExtra={(values) => <BillTotal values={values} />}
-      fields={[
-        { name: "client", label: "Client", type: "client", required: true, span: 2, prospects: true, newCustomer: !invoice, hidden: (v) => !!v.customer },
-        ...(invoice ? [] : [{ name: "customer", label: "New customer", type: "customer", span: 2, hidden: (v) => !v.customer }]),
+      fields={invoice ? [] : [
+        { name: "client", label: "Client", type: "client", required: true, span: 2, prospects: true, newCustomer: true, hidden: (v) => !!v.customer },
+        { name: "customer", label: "New customer", type: "customer", span: 2, hidden: (v) => !v.customer },
         { name: "issued_on", label: "Date", type: "date", required: true },
-        { ...k.end, type: "date" },
+        { name: "valid_until", label: "Valid until", type: "date" },
         { name: "items", label: "Lines", type: "bill", span: 2 },
         { name: "discount", label: "Discount (₹)", type: "number", min: 0, step: "0.01", placeholder: "0" },
         { name: "gst_rate", label: "GST (%)", type: "number", min: 0, step: "0.01", placeholder: "0", help: "0 for no GST" },
         { name: "gst_type", label: "Kind of GST", type: "select", hidden: (v) => !Number(v.gst_rate), options: [["local", "CGST + SGST (same state)"], ["interstate", "IGST (another state)"]] },
-        { name: "status", label: "Status", type: "select", options: k.status, help: k.statusHelp },
-        { name: "project", label: "Project", type: "select", numeric: true, allowEmpty: true, options: projects },
+        { name: "status", label: "Status", type: "select", options: QUOTE_STATUS, help: "Won puts it in Invoices" },
+        { name: "project", label: "Project", type: "select", numeric: true, allowEmpty: true, options: projects.map((p) => [p.id, `${p.code} · ${p.name}`]) },
         { name: "number", label: "Number", placeholder: "Given automatically", help: "Leave empty to use the next number" },
         { name: "notes", label: "Terms or notes", type: "textarea", span: 2, rows: 3, help: "Printed at the bottom" },
       ]}

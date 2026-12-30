@@ -13,6 +13,7 @@ import { Applications, Clients } from "./pages/Crm";
 import Subscriptions from "./pages/Subscriptions";
 import Accounting from "./pages/Accounting";
 import DocumentView from "./pages/DocumentView";
+import InvoiceForm from "./pages/InvoiceForm";
 import { Invoices, Quotations } from "./pages/Documents";
 import { CaseStudies, Industries, Jobs, Posts, Products, Services, Testimonials } from "./pages/Content";
 import Team from "./pages/Team";
@@ -60,6 +61,8 @@ export default function AdminApp() {
             <Route path="quotations" element={<Role need="manager"><Quotations /></Role>} />
             <Route path="quotations/:id" element={<Role need="manager"><DocumentView kind="quotations" /></Role>} />
             <Route path="invoices" element={<Role need="manager"><Invoices /></Role>} />
+            <Route path="invoices/new" element={<Role need="manager"><InvoiceForm /></Role>} />
+            <Route path="invoices/:id/edit" element={<Role need="manager"><InvoiceForm /></Role>} />
             <Route path="invoices/:id" element={<Role need="manager"><DocumentView kind="invoices" /></Role>} />
             <Route path="billing" element={<Navigate to="/admin/invoices" replace />} />
             <Route path="content/pages/:page?" element={<Role need="manager"><Pages /></Role>} />

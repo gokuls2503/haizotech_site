@@ -52,6 +52,19 @@ class BillingTests(APITestCase):
         d = self.call("patch", f"invoices/{d['id']}", {"gst_type": "interstate", "gst_rate": "5"})
         self.assertEqual((d["total"], [g["label"] for g in d["gst_lines"]]), ("10500.00", ["IGST"]))
 
+    def test_the_bill_is_in_whole_rupees(self):
+        line = {"description": "x", "quantity": "1", "hsn": "998314", "unit": "Nos"}
+        d = self.invoice(items=[{**line, "rate": "100.40"}], vehicle_no="TN 37 AB 1", round_off="9")
+        self.assertEqual((d["subtotal"], d["round_off"], d["total"], d["vehicle_no"]), ("100.40", "-0.40", "100.00", "TN 37 AB 1"))
+        self.assertEqual(d["items"], [{**line, "quantity": "1.00", "rate": "100.40"}])
+        d = self.call("patch", f"invoices/{d['id']}", {"items": [{**line, "rate": "100.50", "hsn": ""}]})
+        self.assertEqual((d["round_off"], d["total"], "hsn" in d["items"][0]), ("0.50", "101.00", False))
+        # one from before keeps its paise until its amounts change
+        Invoice.objects.update(round_off=0, total="100.50")
+        d = self.call("patch", f"invoices/{d['id']}", {"po_no": "7", "items": d["items"], "discount": "0"})
+        self.assertEqual((d["round_off"], d["total"]), ("0.00", "100.50"))
+        self.assertEqual(self.call("patch", f"invoices/{d['id']}", {"gst_rate": "18"})["total"], "119.00")
+
     def test_halves_of_gst_add_up(self):
         d = self.invoice(items=[{"description": "x", "quantity": "1", "rate": "0.50"}], gst_rate="18")
         self.assertEqual((d["gst_amount"], sum(g["amount"] for g in d["gst_lines"])), ("0.09", Decimal("0.09")))
@@ -137,7 +150,7 @@ class BillingTests(APITestCase):
         self.assertEqual((q["number"][:5], q["state"], q["invoice_id"]), ("QTNE-", "sent", None))
         inv = self.call("post", f"quotations/{q['id']}/invoice")
         self.assertEqual(self.call("post", f"quotations/{q['id']}/invoice")["id"], inv["id"])
-        self.assertEqual((inv["total"], inv["state"], inv["notes"], inv["quotation_number"]), (q["total"], "draft", "Pay soon", q["number"]))
+        self.assertEqual((inv["total"], inv["state"], inv["notes"], inv["quotation_number"]), ("12390.00", "draft", "Pay soon", q["number"]))
         self.assertEqual(inv["due_on"], str(timezone.localdate() + timedelta(days=10)))
         q = self.call("get", f"quotations/{q['id']}")
         self.assertEqual((q["state"], q["invoice_number"]), ("accepted", inv["number"]))
@@ -207,11 +220,11 @@ class BillingTests(APITestCase):
         self.assertEqual(Invoice.objects.count(), 0)
         won = self.call("patch", url, {"status": "accepted"})
         inv = Invoice.objects.get()
-        self.assertEqual((won["invoice_id"], str(inv.total), inv.client_id), (inv.pk, q["total"], q["client"]))
+        self.assertEqual((won["invoice_id"], str(inv.total), inv.client_id), (inv.pk, "10500.00", q["client"]))
         self.call("patch", url, {**won, "notes": "x"})
         self.assertEqual(Invoice.objects.count(), 1)
         d = self.call("get", "accounting")["drafts"]
-        self.assertEqual((d["count"], d["amount"]), (1, Decimal(q["total"])))
+        self.assertEqual((d["count"], d["amount"]), (1, 10500))
         # the invoice follows the quotation until it goes out
         self.call("patch", url, {"items": [{"description": "x", "quantity": "1", "rate": "500"}]})
         inv.refresh_from_db()

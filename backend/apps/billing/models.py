@@ -45,6 +45,11 @@ def totals(items, discount, gst_rate):
     return {"subtotal": subtotal, "gst_amount": gst, "total": subtotal - discount + gst}
 
 
+def rounding(total):
+    """What takes an amount to the nearest whole rupee: the Round Off line of an invoice."""
+    return total.quantize(Decimal(1), ROUND_HALF_UP) - total
+
+
 class BillingSettings(TimeStamped):
     """Singleton: what is printed on quotations and invoices. Kept apart from SiteSettings, which is public."""
 
@@ -86,7 +91,7 @@ class Document(TimeStamped):
     client = models.ForeignKey("crm.Client", on_delete=models.PROTECT, related_name="%(class)ss")
     project = models.ForeignKey("projects.Project", null=True, blank=True, on_delete=models.SET_NULL, related_name="%(class)ss")
     issued_on = models.DateField(default=timezone.localdate)
-    items = models.JSONField(help_text='[{"description": "...", "quantity": "1", "rate": "5000.00"}]')
+    items = models.JSONField(help_text='[{"description": "...", "quantity": "1", "rate": "5000.00", "hsn": "998314", "unit": "Nos"}]')
     discount = money_field()
     gst_rate = percent_field()
     gst_type = models.CharField(max_length=12, choices=GstType.choices, default=GstType.LOCAL)
@@ -186,6 +191,14 @@ class Invoice(Document):
     status = models.CharField(max_length=12, choices=InvoiceStatus.choices, default=InvoiceStatus.DRAFT)
     due_on = models.DateField(null=True, blank=True)
     quotation = models.OneToOneField(Quotation, null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="invoice")
+    round_off = models.DecimalField(max_digits=3, decimal_places=2, default=0, editable=False, help_text="Included in the total")
+    # the boxes of the printed bill, each filled in only when it applies
+    po_no = models.CharField(max_length=80, blank=True)
+    despatched_through = models.CharField(max_length=80, blank=True)
+    lr_no = models.CharField(max_length=80, blank=True)
+    vehicle_no = models.CharField(max_length=80, blank=True)
+    dc_no = models.CharField(max_length=80, blank=True)
+    eway_bill_no = models.CharField(max_length=80, blank=True)
     paid = money_field(editable=False, help_text="Sum of its payments, kept up to date by update_paid")
 
     objects = InvoiceQuerySet.as_manager()
@@ -219,6 +232,12 @@ class Invoice(Document):
 AGREED = ["client", "project", "items", "discount", "gst_rate", "gst_type", "subtotal", "gst_amount", "total"]
 
 
+def taken_over(quote):
+    """The agreed amounts for the invoice, whose total is in whole rupees."""
+    off = rounding(quote.total)
+    return {**{f: getattr(quote, f) for f in AGREED}, "round_off": off, "total": quote.total + off}
+
+
 def invoice_for(quote):
     """The invoice of a won quotation, made as a draft the first time."""
     invoice = Invoice.objects.filter(quotation=quote).first()
@@ -227,7 +246,7 @@ def invoice_for(quote):
     today, details = timezone.localdate(), BillingSettings.load()
     return Invoice.objects.create(
         quotation=quote, issued_on=today, due_on=today + timedelta(days=details.payment_days),
-        notes=details.invoice_terms, **{f: getattr(quote, f) for f in AGREED},
+        notes=details.invoice_terms, **taken_over(quote),
     )
 
 

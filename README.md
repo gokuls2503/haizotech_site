@@ -45,7 +45,9 @@ The content is edited from the admin (see **Website content** below).
     (`INV-2627-001`, restarting each April; `QTNN-262712-001` for a new customer and `QTNE-262712-001` for an existing
     client, with the month and restarting each month). Someone who isn't a client yet can be quoted and stays out of the
     Clients page until "Send to Clients". Setting a quotation to Won creates its invoice as a draft with the same amounts,
-    which follows the quotation until it is sent. Both print or save as PDF. Paid, partly paid and overdue follow from the payments and the due date.
+    which follows the quotation until it is sent. Both print or save as PDF. An invoice is filled in on
+    the company's own bill form (`admin/Bill.jsx`), which is also what is printed: HSN and unit per line, P.O., L.R., vehicle, D.C.
+    and e-way bill numbers, CGST/SGST/IGST, round off to whole rupees and the amount in words. Paid, partly paid and overdue follow from the payments and the due date.
     Payments are recorded on the invoice. The bank details, GST number and usual terms printed on the documents are
     behind "Bank and GST details" on both pages and never part of the public API.
   - **Outstanding** (a tab of Accounting) — what clients have to pay, with the total, what is received, what is pending and

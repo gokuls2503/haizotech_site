@@ -9,7 +9,7 @@ from apps.crm.serializers import ClientNameField, ClientSerializer
 from apps.projects.models import Activity, Project
 from apps.projects.serializers import ProjectSerializer
 
-from .models import AGREED, BankAccount, BankTransaction, BillingSettings, Expense, Invoice, Payment, Quotation, Receivable, invoice_for, totals
+from .models import AGREED, BankAccount, BankTransaction, BillingSettings, Expense, Invoice, Payment, Quotation, Receivable, invoice_for, rounding, taken_over, totals
 
 LIMIT = Decimal("9999999999.99")  # the largest amount the database columns hold
 
@@ -18,6 +18,8 @@ class ItemSerializer(serializers.Serializer):
     description = serializers.CharField(max_length=500)
     quantity = serializers.DecimalField(max_digits=8, decimal_places=2, min_value=Decimal("0.01"))
     rate = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal(0))
+    hsn = serializers.CharField(max_length=12, required=False, allow_blank=True)
+    unit = serializers.CharField(max_length=16, required=False, allow_blank=True)
 
 
 class BillingSettingsSerializer(serializers.ModelSerializer):
@@ -53,7 +55,7 @@ class DocumentSerializer(serializers.ModelSerializer):
             if not line.is_valid():
                 field, errors = next(iter(line.errors.items()))
                 raise serializers.ValidationError(f"Line {n}, {field.replace('non_field_errors', 'details')}: {errors[0]}")
-            clean.append({k: str(v) for k, v in line.validated_data.items()})
+            clean.append({k: str(v) for k, v in line.validated_data.items() if v != ""})
         return clean
 
     def value(self, attrs, name):
@@ -130,8 +132,8 @@ class QuotationSerializer(DocumentSerializer):
             elif self.changed:
                 invoice = Invoice.objects.filter(quotation=quote, status=Invoice.Status.DRAFT).first()
                 if invoice:
-                    for name in AGREED:
-                        setattr(invoice, name, getattr(quote, name))
+                    for name, value in taken_over(quote).items():
+                        setattr(invoice, name, value)
                     invoice.save()
         return quote
 
@@ -236,6 +238,12 @@ class InvoiceSerializer(DocumentSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        old = self.instance
+        if old and all(self.value(attrs, f) == getattr(old, f) for f in ["items", "discount", "gst_rate"]):
+            attrs["round_off"] = old.round_off  # one made before totals were rounded keeps the amount its client knows
+        else:
+            attrs["round_off"] = rounding(attrs["total"])
+        attrs["total"] += attrs["round_off"]
         if self.instance and self.instance.paid:
             if attrs["total"] < self.instance.paid:
                 raise serializers.ValidationError({"items": f"₹{self.instance.paid} is already paid, so the total can't be lower."})

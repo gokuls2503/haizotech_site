@@ -22,7 +22,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-4 top-4 z-[100] flex flex-col items-center gap-2">
+      <div className="pointer-events-none fixed inset-x-4 top-4 z-[100] flex flex-col items-center gap-2 print:hidden">
         <AnimatePresence>
           {items.map((t) => (
             <motion.div layout role="status" key={t.id} initial={{ opacity: 0, y: -40, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -30 }}

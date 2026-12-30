@@ -67,7 +67,7 @@ export function PayDrawer({ invoice, onClose }) {
 
 const DETAILS = [
   { name: "gst_number", label: "Your GST number", help: "Leave empty if you aren't registered for GST" },
-  { name: "sac_code", label: "SAC code", help: "Printed on invoices with GST" },
+  { name: "sac_code", label: "SAC code", help: "Printed as HSN on lines without their own" },
   { name: "gst_rate", label: "Usual GST (%)", type: "number", min: 0, step: "0.01", help: "Filled in on new quotations and invoices" },
   { name: "payment_days", label: "Days to pay", type: "number", min: 0, step: "1", help: "Sets the due date of new invoices" },
   { name: "bank_details", label: "Bank or UPI details", type: "textarea", span: 2, rows: 4, help: "Printed on every invoice under “How to pay”. Never shown on the website." },

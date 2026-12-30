@@ -49,7 +49,7 @@ export const entryFor = (path) =>
 export const ACTIONS = [
   { to: "/admin/projects?new=1", label: "New project", role: "manager", like: "/admin/projects" },
   { to: "/admin/invoices/new", label: "New invoice", role: "manager", like: "/admin/invoices" },
-  { to: "/admin/quotations?new=1", label: "New quotation", role: "manager", like: "/admin/quotations" },
+  { to: "/admin/quotations/new", label: "New quotation", role: "manager", like: "/admin/quotations" },
   { to: "/admin/subscriptions?new=1", label: "Add a subscription", role: "manager", like: "/admin/subscriptions" },
   { to: "/admin/clients?new=1", label: "Add a client", role: "manager", like: "/admin/clients" },
   { to: "/admin/content/posts?new=1", label: "Write a blog post", role: "manager", like: "/admin/content/posts" },

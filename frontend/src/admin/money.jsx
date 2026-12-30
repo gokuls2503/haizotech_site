@@ -70,9 +70,14 @@ const DETAILS = [
   { name: "sac_code", label: "SAC code", help: "Printed as HSN on lines without their own" },
   { name: "gst_rate", label: "Usual GST (%)", type: "number", min: 0, step: "0.01", help: "Filled in on new quotations and invoices" },
   { name: "payment_days", label: "Days to pay", type: "number", min: 0, step: "1", help: "Sets the due date of new invoices" },
-  { name: "bank_details", label: "Bank or UPI details", type: "textarea", span: 2, rows: 4, help: "Printed on every invoice under “How to pay”. Never shown on the website." },
+  { name: "bank_details", label: "Bank or UPI details", type: "textarea", span: 2, rows: 4, help: "Printed on every invoice. Never shown on the website." },
   { name: "invoice_terms", label: "Usual terms on invoices", type: "textarea", span: 2, rows: 3 },
-  { name: "quotation_terms", label: "Usual terms on quotations", type: "textarea", span: 2, rows: 3 },
+  { name: "quotation_terms", label: "Usual terms on quotations", type: "textarea", span: 2, rows: 3, help: "One per line. Leave empty to use the ready terms of each kind of quotation" },
+  { name: "prepared_by", label: "Quotations prepared by", placeholder: "Name, position" },
+  { name: "signatory", label: "Quotations signed by" },
+  { name: "strapline", label: "Line under the company name", help: "On the letterhead of quotations" },
+  { name: "second_phone", label: "Second phone", help: "On the letterhead of quotations" },
+  { name: "website", label: "Website", help: "On the letterhead of quotations" },
 ];
 
 /** What is printed on every quotation and invoice. */

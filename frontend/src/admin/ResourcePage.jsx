@@ -32,9 +32,6 @@ export function useDebounced(value, ms = 300) {
  * editElsewhere: (row) => true when it opened another form for this row
  * createAt: address of the page for a new record, when it has one of its own
  * deleteNote: (row) => text added to the question before deleting
- * formExtra: (values) => element under the form
- * drafts:  "Add client" in the form goes to the Clients page and back without losing what was typed;
- *          other pages can also open the form themselves with navigate(path, { state: { draft } })
  *
  * onDone:  (row | null) => called when the form is saved (with the record) or cancelled
  *
@@ -43,7 +40,7 @@ export function useDebounced(value, ms = 300) {
 export default function ResourcePage({
   title, subtitle, endpoint, fields, filters = [], defaults = {}, canCreate = true, canDelete = true,
   canEdit = true, rowTitle = (r) => r.title || r.name, ordering, extraActions, drawerExtra, toPayload = (v) => v, onDone,
-  embedded, card, intro, onOpen, editElsewhere, createAt, deleteNote, formExtra, drafts, columns = [], fixed, empty, emptyContent,
+  embedded, card, intro, onOpen, editElsewhere, createAt, deleteNote, columns = [], fixed, empty, emptyContent,
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -57,9 +54,8 @@ export default function ResourcePage({
   const q = useDebounced(search);
 
   const [query, setQuery] = useSearchParams();
-  const { state, pathname } = useLocation();
+  const { state } = useLocation();
   const navigate = useNavigate();
-  const draft = drafts && state?.draft;
   const wantsNew = query.has("new") && canCreate;
 
   const fixedKey = JSON.stringify(fixed);
@@ -85,14 +81,6 @@ export default function ResourcePage({
     setQuery((p) => { p.delete("new"); return p; }, { replace: true, state });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsNew]);
-  useEffect(() => {
-    if (!draft) return;
-    draft.id ? open(draft) : open(null, draft);
-    navigate(pathname, { replace: true, state: null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft]);
-  const addClient = () => navigate("/admin/clients?new=1", { state: { draft: values, from: pathname } });
-  const formFields = drafts ? fields.map((f) => (f.type === "client" && !f.newCustomer ? { ...f, onAdd: addClient } : f)) : fields;
   const click = (r) => (onOpen ? onOpen(r) : canEdit && open(r));
   const close = () => setEditing(null);
   const cancel = () => { close(); onDone?.(null); };
@@ -261,8 +249,7 @@ export default function ResourcePage({
         }
       >
         <form id={formId} onSubmit={submit}>
-          <FormFields fields={formFields} values={values} setValues={setValues} errors={errors} />
-          {formExtra?.(values)}
+          <FormFields fields={fields} values={values} setValues={setValues} errors={errors} />
         </form>
         {editing?.id && drawerExtra?.(editing, close)}
       </Drawer>

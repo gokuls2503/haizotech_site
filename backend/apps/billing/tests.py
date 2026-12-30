@@ -158,6 +158,26 @@ class BillingTests(APITestCase):
         old = Quotation.objects.create(client=self.buyer, items=LINES, status="sent", issued_on=date(2026, 1, 1), valid_until=date(2026, 1, 2))
         self.assertEqual(old.state, "expired")
 
+    def test_quotation_holds_the_whole_offer(self):
+        line = {"description": "Website", "quantity": "1", "rate": "30000", "details": "All pages", "points": ["Gallery", "Enquiry form"]}
+        plan = [{"milestone": "Advance", "share": "20"}, {"milestone": "Handover", "share": "80"}]
+        q = self.call("post", "quotations", {
+            "client": self.buyer.pk, "kind": "complete", "items": [line], "gst_rate": "18", "payment_plan": plan,
+            "optional_services": [{"name": "Monthly SEO", "amount": None}, {"name": "Support", "amount": "2000"}],
+            "timeline": [{"period": "Week 1", "milestone": "Design"}],
+        }, 201)
+        self.assertEqual((q["total"], q["kind_label"], q["items"][0]["points"]), ("35400.00", "Website, SEO & digital marketing", ["Gallery", "Enquiry form"]))
+        self.assertEqual(q["optional_services"], [{"name": "Monthly SEO"}, {"name": "Support", "amount": "2000.00"}])
+        url = f"quotations/{q['id']}"
+        self.assertIn("90%", str(self.call("patch", url, {"payment_plan": [{"milestone": "All", "share": "90"}]}, 400)))
+        self.assertIn("Line 1, points", str(self.call("patch", url, {"items": [{**line, "points": ["x" * 301]}]}, 400)))
+        # the invoice has the amounts only, and the wording can still change after it went out
+        inv = self.call("post", f"{url}/invoice")
+        self.assertEqual(inv["items"], [{"description": "Website", "quantity": "1.00", "rate": "30000.00"}])
+        self.call("patch", f"invoices/{inv['id']}", {"status": "sent"})
+        self.call("patch", url, {"items": [{**line, "details": "Every page"}]})
+        self.call("patch", url, {"items": [{**line, "rate": "1"}]}, 400)
+
     def test_accounting_adds_up(self):
         today = date(2026, 12, 28)  # a Monday
         with mock.patch.object(timezone, "localdate", return_value=today):

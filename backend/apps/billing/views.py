@@ -46,7 +46,7 @@ class MoneyViewSet(viewsets.ModelViewSet):
 class QuotationViewSet(MoneyViewSet):
     serializer_class = QuotationSerializer
     search_fields = ["number", "client__name", "client__company", "project__name"]
-    filterset_fields = ["status", "client", "project"]
+    filterset_fields = ["status", "kind", "client", "project"]
     ordering_fields = ["issued_on", "total", "number"]
     queryset = Quotation.objects.select_related("client", "project", "invoice")
 

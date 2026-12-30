@@ -60,6 +60,12 @@ class BillingSettings(TimeStamped):
     bank_details = models.TextField(blank=True)
     invoice_terms = models.TextField(blank=True)
     quotation_terms = models.TextField(blank=True)
+    # the letterhead and the names on quotations
+    strapline = models.CharField(max_length=80, blank=True, default="Product Studio | Service Agency")
+    second_phone = models.CharField(max_length=40, blank=True)
+    website = models.CharField(max_length=80, blank=True, default="www.haizotech.com")
+    prepared_by = models.CharField(max_length=120, blank=True)
+    signatory = models.CharField(max_length=120, blank=True)
 
     class Meta:
         verbose_name = verbose_name_plural = "Billing settings"
@@ -135,10 +141,39 @@ class QuotationStatus(models.TextChoices):
     DECLINED = "declined", "Lost"
 
 
+class QuotationKind(models.TextChoices):
+    MARKETING = "marketing", "Digital marketing"
+    WEBSITE = "website", "Website & SEO"
+    COMPLETE = "complete", "Website, SEO & digital marketing"
+
+
+class QuotationBilling(models.TextChoices):
+    ONCE = "once", "One-time"
+    MONTHLY = "monthly", "Every month"
+
+
 class Quotation(Document):
-    """QTNN-… for a new customer, QTNE-… for an existing client."""
+    """QTNN-… for a new customer, QTNE-… for an existing client.
+
+    Its lines are the scope of work as well: besides the amount, each can hold `details` and a list of `points`.
+    `notes` are the terms and conditions, one per line.
+    """
 
     Status = QuotationStatus
+
+    kind = models.CharField(max_length=12, choices=QuotationKind.choices, blank=True)
+    billing = models.CharField(max_length=8, choices=QuotationBilling.choices, default=QuotationBilling.ONCE)
+    subject = models.CharField(max_length=160, blank=True)
+    prepared_by = models.CharField(max_length=120, blank=True)
+    signatory = models.CharField(max_length=120, blank=True)
+    greeting = models.CharField(max_length=80, blank=True)
+    intro = models.TextField(blank=True)
+    optional_services = models.JSONField(default=list, blank=True, help_text='[{"name": "Monthly SEO", "amount": "5000.00"}]')
+    exclusions = models.TextField(blank=True)
+    timeline = models.JSONField(default=list, blank=True, help_text='[{"period": "Week 1", "milestone": "..."}]')
+    duration = models.CharField(max_length=200, blank=True)
+    payment_plan = models.JSONField(default=list, blank=True, help_text='[{"milestone": "Advance", "share": "20.00"}]')
+    payment_notes = models.TextField(blank=True)
 
     status = models.CharField(max_length=12, choices=QuotationStatus.choices, default=QuotationStatus.DRAFT)
     valid_until = models.DateField(null=True, blank=True)
@@ -146,6 +181,7 @@ class Quotation(Document):
     class Meta(Document.Meta):
         constraints = [
             one_of("quotation", "status", QuotationStatus), one_of("quotation", "gst_type", GstType),
+            one_of("quotation", "billing", QuotationBilling),
             at_least("quotation", "discount"), at_least("quotation", "total"),
             models.CheckConstraint(condition=Q(valid_until__gte=F("issued_on")), name="quotation_dates_in_order"),
         ]
@@ -232,10 +268,15 @@ class Invoice(Document):
 AGREED = ["client", "project", "items", "discount", "gst_rate", "gst_type", "subtotal", "gst_amount", "total"]
 
 
+def billed(items):
+    """Quotation lines as an invoice has them, without the scope of work."""
+    return [{k: v for k, v in line.items() if k not in ("details", "points")} for line in items]
+
+
 def taken_over(quote):
     """The agreed amounts for the invoice, whose total is in whole rupees."""
     off = rounding(quote.total)
-    return {**{f: getattr(quote, f) for f in AGREED}, "round_off": off, "total": quote.total + off}
+    return {**{f: getattr(quote, f) for f in AGREED}, "items": billed(quote.items), "round_off": off, "total": quote.total + off}
 
 
 def invoice_for(quote):

@@ -6,7 +6,6 @@ import { blankRow } from "../content/schema";
 import { adminApi } from "../lib/api";
 import { ICON_NAMES, Icon } from "../lib/icons";
 import { cn } from "../lib/utils";
-import BillLines from "./BillLines";
 
 export const useUserOptions = () =>
   useQuery({ queryKey: ["admin", "users", "lookup"], queryFn: () => adminApi("/users/lookup/"), staleTime: 60_000 });
@@ -291,9 +290,6 @@ export function Field({ field, value, onChange, error }) {
       break;
     case "items":
       control = <ItemsInput field={field} value={value || []} onChange={onChange} />;
-      break;
-    case "bill":
-      control = <BillLines value={value} onChange={onChange} />;
       break;
     case "image":
       control = <ImageInput value={value} onChange={onChange} />;

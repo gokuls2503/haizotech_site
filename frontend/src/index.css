@@ -584,6 +584,18 @@ html.light .admin-aura { background: radial-gradient(circle, color-mix(in srgb, 
 .bill-lines { line-height: 28px; background: linear-gradient(#111, #111) 0 27px / 100% 1px no-repeat, linear-gradient(#111, #111) 0 55px / 100% 1px no-repeat, linear-gradient(#111, #111) 0 83px / 100% 1px no-repeat, linear-gradient(#111, #111) 0 111px / 100% 1px no-repeat, linear-gradient(#111, #111) 0 139px / 100% 1px no-repeat; }
 .bill-input { width: 100%; min-width: 0; min-height: 2rem; padding: 0.25rem 0.375rem; border: 1px solid #c7d5ea; border-radius: 4px; background: #f5f9ff; color: #1f3864; font: inherit; }
 .bill-input::placeholder { color: #64748b; font-weight: 400; }
+.quote-head { font-family: "Trebuchet MS", "Gill Sans", Verdana, sans-serif; }
+.quote-name { font-family: Tahoma, Verdana, "DejaVu Sans", sans-serif; }
+.quote-text, .quote-text p { font-family: Arial, Helvetica, "Liberation Sans", sans-serif; }
+/* the A4 pages of a quotation: laid out off screen, and the only thing on paper */
+.quote-print { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+@media print {
+  body:has(> .quote-print) > :not(.quote-print) { display: none !important; }
+  .quote-print { position: static; width: auto; height: auto; overflow: visible; visibility: visible; }
+  .quote-measure { display: none; }
+  .quote-page { break-after: page; break-inside: avoid; }
+  .quote-page:last-child { break-after: auto; }
+}
 .bill-input:focus { outline: 2px solid #1e82e8; outline-offset: -1px; background: #fff; }
 @media print {
   @page { size: A4; margin: 10mm; }

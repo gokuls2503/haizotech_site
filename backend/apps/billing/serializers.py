@@ -9,7 +9,7 @@ from apps.crm.serializers import ClientNameField, ClientSerializer
 from apps.projects.models import Activity, Project
 from apps.projects.serializers import ProjectSerializer
 
-from .models import AGREED, BankAccount, BankTransaction, BillingSettings, Expense, Invoice, Payment, Quotation, Receivable, invoice_for, rounding, taken_over, totals
+from .models import AGREED, BankAccount, BankTransaction, BillingSettings, Expense, Invoice, Payment, Quotation, Receivable, billed, invoice_for, rounding, taken_over, totals
 
 LIMIT = Decimal("9999999999.99")  # the largest amount the database columns hold
 
@@ -20,6 +20,43 @@ class ItemSerializer(serializers.Serializer):
     rate = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal(0))
     hsn = serializers.CharField(max_length=12, required=False, allow_blank=True)
     unit = serializers.CharField(max_length=16, required=False, allow_blank=True)
+
+
+class QuoteItemSerializer(ItemSerializer):
+    details = serializers.CharField(max_length=1000, required=False, allow_blank=True)
+    points = serializers.ListField(child=serializers.CharField(max_length=300), max_length=30, required=False)
+
+
+class OptionalServiceSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=300)
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal(0), required=False, allow_null=True)
+
+
+class MilestoneSerializer(serializers.Serializer):
+    period = serializers.CharField(max_length=60)
+    milestone = serializers.CharField(max_length=300)
+
+
+class PaymentShareSerializer(serializers.Serializer):
+    milestone = serializers.CharField(max_length=200)
+    share = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal("0.01"), max_value=Decimal(100))
+
+
+def clean_rows(value, serializer, limit=100):
+    """A list kept as JSON: every row checked, empty values left out, and errors that say which line they are on."""
+    if not isinstance(value, list):
+        raise serializers.ValidationError("This has to be a list.")
+    if len(value) > limit:
+        raise serializers.ValidationError(f"Use {limit} lines or fewer.")
+    clean = []
+    for n, row in enumerate(value, 1):
+        line = serializer(data=row)
+        if not line.is_valid():
+            field, errors = next(iter(line.errors.items()))
+            message = next(iter(errors.values()))[0] if isinstance(errors, dict) else errors[0]
+            raise serializers.ValidationError(f"Line {n}, {field.replace('non_field_errors', 'details')}: {message}")
+        clean.append({k: v if isinstance(v, list) else str(v) for k, v in line.validated_data.items() if v not in ("", None, [])})
+    return clean
 
 
 class BillingSettingsSerializer(serializers.ModelSerializer):
@@ -38,6 +75,7 @@ class DocumentSerializer(serializers.ModelSerializer):
     state = serializers.CharField(read_only=True)
     gst_lines = serializers.ReadOnlyField()
 
+    line = ItemSerializer
     END = ""  # the closing date: valid_until or due_on
     END_LABEL = ""
 
@@ -47,16 +85,7 @@ class DocumentSerializer(serializers.ModelSerializer):
     def validate_items(self, value):
         if not isinstance(value, list) or not value:
             raise serializers.ValidationError("Add at least one line.")
-        if len(value) > 100:
-            raise serializers.ValidationError("Use 100 lines or fewer.")
-        clean = []
-        for n, row in enumerate(value, 1):
-            line = ItemSerializer(data=row)
-            if not line.is_valid():
-                field, errors = next(iter(line.errors.items()))
-                raise serializers.ValidationError(f"Line {n}, {field.replace('non_field_errors', 'details')}: {errors[0]}")
-            clean.append({k: str(v) for k, v in line.validated_data.items() if v != ""})
-        return clean
+        return clean_rows(value, self.line)
 
     def value(self, attrs, name):
         """The value after this save, whether or not it was part of the request."""
@@ -88,13 +117,28 @@ class QuotationSerializer(DocumentSerializer):
     customer = NewCustomerSerializer(write_only=True, required=False, allow_null=True)
     invoice_id = serializers.SerializerMethodField()
     invoice_number = serializers.CharField(source="invoice.number", read_only=True, default=None)
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
 
+    line = QuoteItemSerializer
     END, END_LABEL = "valid_until", "The valid until date"
 
     class Meta:
         model = Quotation
         fields = "__all__"
         extra_kwargs = {"client": {"required": False, "allow_null": True}}
+
+    def validate_optional_services(self, value):
+        return clean_rows(value, OptionalServiceSerializer)
+
+    def validate_timeline(self, value):
+        return clean_rows(value, MilestoneSerializer)
+
+    def validate_payment_plan(self, value):
+        rows = clean_rows(value, PaymentShareSerializer)
+        added = sum(Decimal(r["share"]) for r in rows)
+        if rows and added != 100:
+            raise serializers.ValidationError(f"The shares add up to {added.normalize():f}%. They have to make 100%.")
+        return rows
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
@@ -104,7 +148,10 @@ class QuotationSerializer(DocumentSerializer):
                 raise serializers.ValidationError({"client": "This is already a client. Change their details on the Clients page."})
         elif not client:
             raise serializers.ValidationError({"client": "Choose a client or add a new customer."})
-        self.changed = bool(quote) and any(self.value(attrs, f) != getattr(quote, f) for f in AGREED)
+        self.changed = bool(quote) and (
+            billed(self.value(attrs, "items")) != billed(quote.items)
+            or any(self.value(attrs, f) != getattr(quote, f) for f in AGREED if f != "items")
+        )
         invoice = quote and Invoice.objects.filter(quotation=quote).exclude(status=Invoice.Status.CANCELLED).first()
         if invoice and self.value(attrs, "status") != Quotation.Status.ACCEPTED:
             raise serializers.ValidationError({"status": f"Invoice {invoice.number} was made from this quotation. Delete or cancel it first."})

@@ -1,23 +1,22 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlarmClock, FileClock, HandCoins, Landmark, Wallet } from "lucide-react";
-import { cn, formatDate, isoDay, money, price } from "../../lib/utils";
-import { BillTotal, filledLines } from "../BillLines";
-import { useProjectOptions } from "../entries";
-import { DetailsDrawer, LoadFailed, SendToClients, useAccounting, useBillingSettings, whenDue } from "../money";
+import { cn, formatDate, money, price } from "../../lib/utils";
+import { DetailsDrawer, SendToClients, useAccounting, whenDue } from "../money";
+import { KINDS as WORDING } from "../quoteKinds";
 import ResourcePage from "../ResourcePage";
-import { Badge, Button, RowsLoading, StatCard, StatusBadge } from "../ui";
+import { Badge, Button, StatCard, StatusBadge } from "../ui";
 
 const QUOTE_STATUS = [["draft", "Draft"], ["sent", "Sent"], ["accepted", "Won"], ["declined", "Lost"]];
 const KINDS = {
   quotations: {
     title: "Quotations", subtitle: "Prices you offer clients and new customers. A won quotation goes to Invoices with the same amount.",
-    filter: { name: "status", label: "Status", options: QUOTE_STATUS },
+    filters: [{ name: "status", label: "Status", options: QUOTE_STATUS }, { name: "kind", label: "Kind", options: Object.entries(WORDING).map(([key, w]) => [key, w.label]) }],
     empty: "Write one to offer a client or a new customer a price.",
   },
   invoices: {
     title: "Invoices", subtitle: "What clients owe you. Paid and overdue are worked out from the payments and the due date.",
-    filter: { name: "state", label: "Status", options: [["draft", "Draft"], ["open", "Unpaid"], ["partly_paid", "Partly paid"], ["overdue", "Overdue"], ["paid", "Paid"], ["cancelled", "Cancelled"]] },
+    filters: [{ name: "state", label: "Status", options: [["draft", "Draft"], ["open", "Unpaid"], ["partly_paid", "Partly paid"], ["overdue", "Overdue"], ["paid", "Paid"], ["cancelled", "Cancelled"]] }],
     empty: "Create one here, or set a quotation to Won and it shows up here.",
   },
 };
@@ -39,42 +38,19 @@ function InvoiceTotals() {
 function Documents({ kind }) {
   const k = KINDS[kind];
   const navigate = useNavigate();
-  const settings = useBillingSettings();
   const [details, setDetails] = useState(false);
-  const { data: projects = [] } = useProjectOptions();
-  if (settings.isError) return <LoadFailed retry={settings.refetch} />;
-  if (!settings.data) return <div className="card"><RowsLoading /></div>; // a new form starts from these
-  const s = settings.data;
   const invoice = kind === "invoices";
   return (
     <>
     <ResourcePage
       extraActions={<Button variant="ghost" onClick={() => setDetails(true)}><Landmark className="h-4 w-4" /> Bank and GST details</Button>}
       intro={invoice && <InvoiceTotals />}
-      title={k.title} subtitle={k.subtitle} endpoint={kind} empty={k.empty} drafts={!invoice}
-      {...(invoice && { createAt: "/admin/invoices/new", editElsewhere: (r) => { navigate(`/admin/invoices/${r.id}/edit`); return true; } })}
-      rowTitle={(r) => r.number} filters={[k.filter]}
+      title={k.title} subtitle={k.subtitle} endpoint={kind} empty={k.empty}
+      createAt={`/admin/${kind}/new`} editElsewhere={(r) => { navigate(`/admin/${kind}/${r.id}/edit`); return true; }}
+      rowTitle={(r) => r.number} filters={k.filters}
       onOpen={(r) => navigate(`/admin/${kind}/${r.id}`)}
-      onDone={(row) => row && navigate(`/admin/${kind}/${row.id}`)}
-      defaults={{ status: "draft", issued_on: isoDay(), valid_until: isoDay(30), items: [], gst_rate: s.gst_rate, gst_type: "local", notes: s.quotation_terms }}
-      toPayload={(v) => ({ ...v, items: filledLines(v.items), discount: v.discount || "0", gst_rate: v.gst_rate || "0" })}
-      formExtra={(values) => <BillTotal values={values} />}
-      fields={invoice ? [] : [
-        { name: "client", label: "Client", type: "client", required: true, span: 2, prospects: true, newCustomer: true, hidden: (v) => !!v.customer },
-        { name: "customer", label: "New customer", type: "customer", span: 2, hidden: (v) => !v.customer },
-        { name: "issued_on", label: "Date", type: "date", required: true },
-        { name: "valid_until", label: "Valid until", type: "date" },
-        { name: "items", label: "Lines", type: "bill", span: 2 },
-        { name: "discount", label: "Discount (₹)", type: "number", min: 0, step: "0.01", placeholder: "0" },
-        { name: "gst_rate", label: "GST (%)", type: "number", min: 0, step: "0.01", placeholder: "0", help: "0 for no GST" },
-        { name: "gst_type", label: "Kind of GST", type: "select", hidden: (v) => !Number(v.gst_rate), options: [["local", "CGST + SGST (same state)"], ["interstate", "IGST (another state)"]] },
-        { name: "status", label: "Status", type: "select", options: QUOTE_STATUS, help: "Won puts it in Invoices" },
-        { name: "project", label: "Project", type: "select", numeric: true, allowEmpty: true, options: projects.map((p) => [p.id, `${p.code} · ${p.name}`]) },
-        { name: "number", label: "Number", placeholder: "Given automatically", help: "Leave empty to use the next number" },
-        { name: "notes", label: "Terms or notes", type: "textarea", span: 2, rows: 3, help: "Printed at the bottom" },
-      ]}
       columns={[
-        { key: "number", label: "Number", render: (r) => <div className="min-w-0"><div className="font-medium text-white">{r.number}</div><div className="truncate text-xs text-slate-500">{[r.client_name, r.quotation_number].filter(Boolean).join(" · ")}</div></div> },
+        { key: "number", label: "Number", render: (r) => <div className="min-w-0"><div className="font-medium text-white">{r.number}</div><div className="truncate text-xs text-slate-500">{[r.client_name, r.quotation_number, r.kind_label].filter(Boolean).join(" · ")}</div></div> },
         { key: "issued_on", label: "Date", className: "whitespace-nowrap", render: (r) => formatDate(r.issued_on) },
         invoice
           ? { key: "due_on", label: "Due", className: "whitespace-nowrap", render: (r) => ["sent", "partly_paid", "overdue"].includes(r.state) ? <span className={cn(r.state === "overdue" && "text-rose")}>{whenDue(r.due_on)}</span> : formatDate(r.due_on) }

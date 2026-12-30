@@ -45,7 +45,10 @@ The content is edited from the admin (see **Website content** below).
     (`INV-2627-001`, restarting each April; `QTNN-262712-001` for a new customer and `QTNE-262712-001` for an existing
     client, with the month and restarting each month). Someone who isn't a client yet can be quoted and stays out of the
     Clients page until "Send to Clients". Setting a quotation to Won creates its invoice as a draft with the same amounts,
-    which follows the quotation until it is sent. Both print or save as PDF. An invoice is filled in on
+    which follows the quotation until it is sent. Both print or save as PDF. A new
+    quotation starts from one of three kinds (Digital marketing; Website & SEO; Website, SEO & digital marketing) whose wording
+    is in `admin/quoteKinds.js`; scope, prices, optional services, timeline, payment shares and terms can all be changed, and it
+    is printed on the letterhead by `admin/Quote.jsx`, which lays out the A4 pages itself. An invoice is filled in on
     the company's own bill form (`admin/Bill.jsx`), which is also what is printed: HSN and unit per line, P.O., L.R., vehicle, D.C.
     and e-way bill numbers, CGST/SGST/IGST, round off to whole rupees and the amount in words. Paid, partly paid and overdue follow from the payments and the due date.
     Payments are recorded on the invoice. The bank details, GST number and usual terms printed on the documents are

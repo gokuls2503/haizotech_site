@@ -37,7 +37,7 @@ const PUBLIC = [
 const ADMIN = [
   "/admin", "/admin/projects", "/admin/projects/1", "/admin/tasks", "/admin/leads", "/admin/clients",
   "/admin/applications", "/admin/subscriptions", "/admin/subscriptions?tab=subscribers",
-  "/admin/accounting", "/admin/accounting?tab=outstanding", "/admin/accounting?tab=income", "/admin/accounting?tab=expenses", "/admin/accounting?tab=bank", "/admin/quotations", "/admin/quotations/1", "/admin/invoices", "/admin/invoices/new", "/admin/invoices/1", "/admin/invoices/1/edit", "/admin/content/pages/home", "/admin/content/pages/about", "/admin/content/services", "/admin/content/client-work",
+  "/admin/accounting", "/admin/accounting?tab=outstanding", "/admin/accounting?tab=income", "/admin/accounting?tab=expenses", "/admin/accounting?tab=bank", "/admin/quotations", "/admin/quotations/new", "/admin/quotations/1", "/admin/quotations/1/edit", "/admin/invoices", "/admin/invoices/new", "/admin/invoices/1", "/admin/invoices/1/edit", "/admin/content/pages/home", "/admin/content/pages/about", "/admin/content/services", "/admin/content/client-work",
   "/admin/content/posts", "/admin/team", "/admin/settings", "/admin/profile",
 ];
 

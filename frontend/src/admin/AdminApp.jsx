@@ -14,6 +14,7 @@ import Subscriptions from "./pages/Subscriptions";
 import Accounting from "./pages/Accounting";
 import DocumentView from "./pages/DocumentView";
 import InvoiceForm from "./pages/InvoiceForm";
+import QuotationForm from "./pages/QuotationForm";
 import { Invoices, Quotations } from "./pages/Documents";
 import { CaseStudies, Industries, Jobs, Posts, Products, Services, Testimonials } from "./pages/Content";
 import Team from "./pages/Team";
@@ -59,6 +60,8 @@ export default function AdminApp() {
             <Route path="subscribers" element={<Navigate to="/admin/subscriptions?tab=subscribers" replace />} />
             <Route path="accounting" element={<Role need="manager"><Accounting /></Role>} />
             <Route path="quotations" element={<Role need="manager"><Quotations /></Role>} />
+            <Route path="quotations/new" element={<Role need="manager"><QuotationForm /></Role>} />
+            <Route path="quotations/:id/edit" element={<Role need="manager"><QuotationForm /></Role>} />
             <Route path="quotations/:id" element={<Role need="manager"><DocumentView kind="quotations" /></Role>} />
             <Route path="invoices" element={<Role need="manager"><Invoices /></Role>} />
             <Route path="invoices/new" element={<Role need="manager"><InvoiceForm /></Role>} />
